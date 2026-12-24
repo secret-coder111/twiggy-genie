@@ -2,18 +2,19 @@
 import json
 import secrets
 import time
+from collections import Counter
 from uuid import uuid4
 
 from fastapi import HTTPException
 from .auth import digest
-from .catalogue import conflict, dish, restaurant, travel_minutes
-from .models import Cart, Challenge, Line, Order, Preview
+from .catalogue import budget, conflict, dish, order_conflict, restaurant, travel_minutes
+from .models import Cart, CartEdit, Challenge, Line, Order, Preview
 
 STAGES = [(90, "DELIVERED"), (50, "OUT_FOR_DELIVERY"), (25, "PREPARING"),
           (10, "ACCEPTED"), (0, "PLACED")]
 
 
-def cart(db, user):
+def cart(db, user, *, enforce=False):
     profile = user["profile"]
     lines = []
     source = None
@@ -30,15 +31,31 @@ def cart(db, user):
             raise HTTPException(409, failure)
         lines.append(Line(**item.model_dump(), quantity=row["quantity"]))
     total = sum(d.price * d.quantity for d in lines)
-    if total > profile["budget"]:
-        raise HTTPException(409, {"code": "OVER_BUDGET", "total": total, "budget": profile["budget"]})
+    # A new request may exclude an existing line. Keep it visible for removal,
+    # but block additions, previews and checkout until the conflict is resolved.
+    limit = budget(user)
+    issue = next((reason for d in lines if (reason := order_conflict(user["rules"], d))), None)
+    if enforce and issue:
+        raise HTTPException(409, issue)
+    if total > limit:
+        if enforce:
+            raise HTTPException(409, {"code": "OVER_BUDGET", "total": total, "budget": limit})
+        issue = issue or "OVER_BUDGET"
     return Cart(items=lines, restaurant=source and source["name"], total=total,
                 eta_minutes=max((d.eta_minutes for d in lines), default=0),
-                budget=profile["budget"], revision=user["revision"])
+                budget=limit, revision=user["revision"], rules=user["rules"], issue=issue)
 
 
 def edit(db, user, data):
     uid, did = user["id"], data.dish_id
+    if data.expected_revision is not None and data.expected_revision != user["revision"]:
+        raise HTTPException(409, "CART_CHANGED")
+    if data.replace_dish_id:
+        if data.mode != "add" or data.replace_dish_id == did:
+            raise HTTPException(409, "INVALID_SWAP")
+        removed = db.execute("DELETE FROM cart_items WHERE user_id=? AND dish_id=?", uid, data.replace_dish_id)
+        if not removed.rowcount:
+            raise HTTPException(409, "CART_CHANGED")
     row = db.one("SELECT quantity FROM cart_items WHERE user_id=? AND dish_id=?", uid, did)
     if data.mode == "remove":
         if not row:
@@ -60,11 +77,11 @@ def edit(db, user, data):
     db.execute("UPDATE users SET revision=revision+1 WHERE id=?", uid)
     db.execute("DELETE FROM previews WHERE user_id=?", uid)
     # A rejected total or restaurant mix rolls the entire transaction back.
-    return cart(db, dict(user, revision=user["revision"] + 1))
+    return cart(db, dict(user, revision=user["revision"] + 1), enforce=data.mode != "remove")
 
 
 def snapshot(db, user):
-    state = cart(db, user)
+    state = cart(db, user, enforce=True)
     if not state.items:
         raise HTTPException(409, "EMPTY_CART")
     p = user["profile"]
@@ -104,8 +121,59 @@ def place(db, user, approval):
     db.execute("INSERT INTO orders VALUES(?,?,?,?,NULL,?)", oid, uid, row["snapshot"], now, key)
     db.execute("DELETE FROM previews WHERE user_id=?", uid)
     db.execute("DELETE FROM cart_items WHERE user_id=?", uid)
+    db.execute("DELETE FROM cart_rules WHERE user_id=?", uid)
     db.execute("UPDATE users SET revision=revision+1 WHERE id=?", uid)
     return Order(**data, order_id=oid, status="PLACED", placed_at=now)
+
+
+def status_at(row, now):
+    if row["cancelled"] is not None:
+        return "CANCELLED"
+    elapsed = max(0, now - row["placed"])
+    return next(stage for seconds, stage in STAGES if elapsed >= seconds)
+
+
+def recent(db, user):
+    return db.execute("""SELECT id, snapshot, placed, cancelled FROM orders
+                         WHERE user_id=? ORDER BY placed DESC, id DESC LIMIT 20""", user["id"])
+
+
+def history(db, user):
+    now = int(time.time())
+    orders = []
+    meals = {}
+    for row in recent(db, user):
+        data = json.loads(row["snapshot"])
+        status = status_at(row, now)
+        items = [{"name": line["name"], "quantity": line["quantity"]} for line in data["items"]]
+        orders.append(dict(order_id=row["id"], placed_at=row["placed"], status=status,
+                           restaurant=data["restaurant"], total=data["total"], items=items))
+        if status == "DELIVERED":
+            meals[row["id"]] = tuple(sorted((d["id"], d["quantity"]) for d in data["items"]))
+    # The first occurrence wins ties, so equal counts favour the latest meal.
+    counts = Counter(meals.values())
+    usual = max(meals, key=lambda oid: counts[meals[oid]], default=None)
+    return {"orders": orders, "usual_id": usual}
+
+
+def repeat_order(db, user, order_id, expected_revision):
+    """Copy only delivered dish IDs and quantities, atomically, at today's prices."""
+    uid = user["id"]
+    if expected_revision is not None and user["revision"] != expected_revision:
+        raise HTTPException(409, "CART_CHANGED")
+    if db.one("SELECT dish_id FROM cart_items WHERE user_id=? LIMIT 1", uid):
+        raise HTTPException(409, "CART_NOT_EMPTY")
+    if order_id is None:
+        order_id = history(db, user)["usual_id"]
+    row = db.one("SELECT snapshot,placed,cancelled FROM orders WHERE user_id=? AND id=?", uid, order_id)
+    if not row or status_at(row, int(time.time())) != "DELIVERED":
+        raise HTTPException(404, "NO_DELIVERED_MEAL")
+    for line in json.loads(row["snapshot"])["items"]:
+        # edit checks the current profile, city, restaurant, price and temporary rules.
+        # A failure on any line rolls back the entire transaction, including revisions.
+        state = edit(db, user, CartEdit(dish_id=line["id"], quantity=line["quantity"]))
+        user = dict(user, revision=state.revision)
+    return state
 
 
 def track(db, user, oid, cancel=False):
@@ -113,11 +181,8 @@ def track(db, user, oid, cancel=False):
     if not row:
         raise HTTPException(404, "Order not found")
     now = int(time.time())
-    elapsed = max(0, now - row["placed"])
-    status = next(stage for seconds, stage in STAGES if elapsed >= seconds)
-    if row["cancelled"] is not None:
-        status = "CANCELLED"
-    elif cancel:
+    status = status_at(row, now)
+    if cancel and status != "CANCELLED":
         if status not in ("PLACED", "ACCEPTED"):
             raise HTTPException(409, "Too late to cancel")
         db.execute("UPDATE orders SET cancelled=? WHERE id=? AND user_id=?", now, oid, user["id"])

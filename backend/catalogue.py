@@ -35,6 +35,21 @@ def conflict(profile, item):
     return None
 
 
+def order_conflict(rules, item):
+    if set(rules.allergens).intersection(item.allergens):
+        return "ALLERGEN_CONFLICT"
+    if rules.diet and not matches(rules.diet, item):
+        return "DIET_CONFLICT"
+    if rules.max_eta and item.eta_minutes > rules.max_eta:
+        return "ETA_CONFLICT"
+    return None
+
+
+def budget(user):
+    saved = user["profile"]["budget"]
+    return min(saved, user["rules"].budget or saved)
+
+
 def restaurant(db, profile, rid):
     row = db.one("SELECT * FROM restaurants WHERE id=? AND city=?", rid, profile["city"])
     if not row:
@@ -56,7 +71,8 @@ def get_menu(db, user, rid):
     travel = travel_minutes(profile, r)
     rows = db.execute("SELECT * FROM dishes WHERE restaurant_id=? ORDER BY id", rid)
     items = (dish(d, travel) for d in rows)
-    return Menu(**r, dishes=[d for d in items if not conflict(profile, d)])
+    return Menu(**r, dishes=[d for d in items if not conflict(profile, d)
+                             and not order_conflict(user["rules"], d)])
 
 
 def search(db, user, f: Filters):
@@ -67,15 +83,19 @@ def search(db, user, f: Filters):
     for row in rows:
         if f.cuisine and f.cuisine.casefold() != row["cuisine"].casefold():
             continue
+        if f.restaurant_name and f.restaurant_name.casefold() != row["name"].casefold():
+            continue
         menu = get_menu(db, user, row["id"])
         options = []
         for d in menu.dishes:
-            searchable = f"{menu.name} {menu.cuisine} {d.name}".casefold()
-            if not all(term in searchable for term in f.query.casefold().split()):
+            fields = [menu.name.casefold(), menu.cuisine.casefold(), d.name.casefold()]
+            if not any(all(term in field for term in f.query.casefold().split()) for field in fields):
+                continue
+            if not all(term in d.name.casefold() for term in f.dish_query.casefold().split()):
                 continue
             if f.diet and not matches(f.diet, d):
                 continue
-            if d.price > min(profile["budget"], f.max_price or profile["budget"]):
+            if d.price > min(budget(user), f.max_price or budget(user)):
                 continue
             if not f.min_spice <= d.spice_level <= f.max_spice:
                 continue

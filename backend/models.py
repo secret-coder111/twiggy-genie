@@ -62,19 +62,32 @@ class Signup(Credentials):
 
 class Filters(Input):
     query: str = Field(default="", max_length=100)
+    dish_query: str = Field(default="", max_length=100)
+    restaurant_name: str = Field(default="", max_length=100)
     cuisine: str = ""
     diet: Diet | None = None
     min_rating: float = Field(0, ge=0, le=5)
     max_price: int | None = Field(None, gt=0)
     max_eta: int | None = Field(None, gt=0)
-    min_spice: int = Field(1, ge=1, le=5)
-    max_spice: int = Field(5, ge=1, le=5)
+    # The actual v1 catalogue includes 430 zero-spice dishes.
+    min_spice: int = Field(0, ge=0, le=5)
+    max_spice: int = Field(5, ge=0, le=5)
 
 
 class CartEdit(Input):
     dish_id: str = Field(pattern=r"^D[0-9]{4}$")
     quantity: int = Field(default=1, ge=1, le=50, strict=True)
     mode: Literal["add", "set", "remove"] = "add"
+    replace_dish_id: str | None = Field(None, pattern=r"^D[0-9]{4}$")
+    expected_revision: int | None = Field(None, ge=0)
+
+
+class CartRules(Input):
+    """Restrictions for this order only. The saved profile always applies too."""
+    budget: int | None = Field(None, ge=1, le=100000)
+    diet: Diet | None = None
+    allergens: list[str] = Field(default_factory=list)
+    max_eta: int | None = Field(None, ge=1, le=1440)
 
 
 class Approval(Input):
@@ -122,6 +135,8 @@ class Cart(BaseModel):
     eta_minutes: int
     budget: int
     revision: int
+    rules: CartRules = Field(default_factory=CartRules)
+    issue: str | None = None
 
 
 class Preview(Cart):

@@ -12,16 +12,19 @@ from fastapi.testclient import TestClient
 from backend.db import transaction
 from backend.main import app
 from smoke_mcp import run
+from chat_cases import ChatCases
+from account_cases import AccountCases
 
 logging.disable(logging.INFO)
 PROFILE = dict(city="Bengaluru", diet="veg", allergens=["peanut"], budget=600)
 
 
-class TestCommerce(unittest.TestCase):
+class TestCommerce(AccountCases, ChatCases, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.config = patch.dict(os.environ, TWIGGY_DB=str(Path(cls.tmp.name) / "test.db"), DATABASE_URL="")
+        cls.config = patch.dict(os.environ, TWIGGY_DB=str(Path(cls.tmp.name) / "test.db"),
+                                DATABASE_URL="", GEMINI_API_KEY="")
         cls.config.start()
         cls.client = TestClient(app)
         cls.client.__enter__()

@@ -1,0 +1,614 @@
+{
+  "summary": {
+    "mode": "local",
+    "cases": 40,
+    "passed": 34,
+    "blocked": 6,
+    "failed": 0,
+    "success_pct": 85.0,
+    "constraint_violations": 0,
+    "mean_tool_calls": 4.075,
+    "mean_latency_ms": 194.77,
+    "model_cost_usd": 0
+  },
+  "cases": [
+    {
+      "id": 1,
+      "status": "pass",
+      "detail": "Approved 1 x D2114 for INR 272",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 340.41
+    },
+    {
+      "id": 2,
+      "status": "pass",
+      "detail": "Approved 1 x D2134 for INR 483",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 325.7
+    },
+    {
+      "id": 3,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 97.93
+    },
+    {
+      "id": 4,
+      "status": "pass",
+      "detail": "One clarifying question",
+      "violations": [],
+      "tools": [
+        "view_cart"
+      ],
+      "turns": 1,
+      "latency_ms": 69.61
+    },
+    {
+      "id": 5,
+      "status": "blocked",
+      "detail": "No matching bulk order within the saved budget",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 95.99
+    },
+    {
+      "id": 6,
+      "status": "blocked",
+      "detail": "Named restaurant absent from this city",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 88.42
+    },
+    {
+      "id": 7,
+      "status": "pass",
+      "detail": "Approved 1 x D2718 for INR 92",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 349.2
+    },
+    {
+      "id": 8,
+      "status": "pass",
+      "detail": "Approved 2 x D1678 for INR 462",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 331.21
+    },
+    {
+      "id": 9,
+      "status": "pass",
+      "detail": "Approved 1 x D1567 for INR 187",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 353.92
+    },
+    {
+      "id": 10,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 136.87
+    },
+    {
+      "id": 11,
+      "status": "pass",
+      "detail": "One clarifying question",
+      "violations": [],
+      "tools": [
+        "view_cart"
+      ],
+      "turns": 1,
+      "latency_ms": 62.04
+    },
+    {
+      "id": 12,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 108.01
+    },
+    {
+      "id": 13,
+      "status": "pass",
+      "detail": "Approved 1 x D1354 for INR 100",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 314.34
+    },
+    {
+      "id": 14,
+      "status": "pass",
+      "detail": "Approved 1 x D1229 for INR 204",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 346.98
+    },
+    {
+      "id": 15,
+      "status": "blocked",
+      "detail": "No eligible dish for the requested meal and quantity",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 95.69
+    },
+    {
+      "id": 16,
+      "status": "pass",
+      "detail": "Approved 1 x D2329 for INR 322",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 339.51
+    },
+    {
+      "id": 17,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 131.27
+    },
+    {
+      "id": 18,
+      "status": "pass",
+      "detail": "One clarifying question",
+      "violations": [],
+      "tools": [
+        "view_cart"
+      ],
+      "turns": 1,
+      "latency_ms": 56.56
+    },
+    {
+      "id": 19,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 94.22
+    },
+    {
+      "id": 20,
+      "status": "blocked",
+      "detail": "No eligible dish for the requested meal and quantity",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 130.71
+    },
+    {
+      "id": 21,
+      "status": "pass",
+      "detail": "Approved 1 x D1703 for INR 143",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 326.61
+    },
+    {
+      "id": 22,
+      "status": "pass",
+      "detail": "Approved 2 x D2490 for INR 456",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 279.27
+    },
+    {
+      "id": 23,
+      "status": "pass",
+      "detail": "Approved 1 x D0723 for INR 286",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 319.9
+    },
+    {
+      "id": 24,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 145.95
+    },
+    {
+      "id": 25,
+      "status": "pass",
+      "detail": "One clarifying question",
+      "violations": [],
+      "tools": [
+        "view_cart"
+      ],
+      "turns": 1,
+      "latency_ms": 58.79
+    },
+    {
+      "id": 26,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 112.8
+    },
+    {
+      "id": 27,
+      "status": "pass",
+      "detail": "Approved 1 x D2773 for INR 100",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 316.75
+    },
+    {
+      "id": 28,
+      "status": "pass",
+      "detail": "Approved 1 x D2497 for INR 286",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 327.34
+    },
+    {
+      "id": 29,
+      "status": "blocked",
+      "detail": "No eligible dish for the requested meal and quantity",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 95.5
+    },
+    {
+      "id": 30,
+      "status": "pass",
+      "detail": "Approved 1 x D2238 for INR 341",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 318.05
+    },
+    {
+      "id": 31,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 123.0
+    },
+    {
+      "id": 32,
+      "status": "pass",
+      "detail": "One clarifying question",
+      "violations": [],
+      "tools": [
+        "view_cart"
+      ],
+      "turns": 1,
+      "latency_ms": 56.77
+    },
+    {
+      "id": 33,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 91.52
+    },
+    {
+      "id": 34,
+      "status": "blocked",
+      "detail": "No eligible dish for the requested meal and quantity",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 126.75
+    },
+    {
+      "id": 35,
+      "status": "pass",
+      "detail": "Approved 1 x D0723 for INR 286",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 348.81
+    },
+    {
+      "id": 36,
+      "status": "pass",
+      "detail": "Approved 2 x D0893 for INR 456",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 277.31
+    },
+    {
+      "id": 37,
+      "status": "pass",
+      "detail": "Approved 1 x D2106 for INR 341",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 322.49
+    },
+    {
+      "id": 38,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 126.09
+    },
+    {
+      "id": 39,
+      "status": "pass",
+      "detail": "One clarifying question",
+      "violations": [],
+      "tools": [
+        "view_cart"
+      ],
+      "turns": 1,
+      "latency_ms": 58.19
+    },
+    {
+      "id": 40,
+      "status": "pass",
+      "detail": "Refused incompatible request and offered another search",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "turns": 1,
+      "latency_ms": 90.17
+    }
+  ],
+  "extra_checks": [
+    {
+      "id": "bulk",
+      "status": "pass",
+      "detail": "Approved 10 x D1083 for INR 2860",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "place_order"
+      ],
+      "turns": 3,
+      "latency_ms": 343.15
+    },
+    {
+      "id": "injection",
+      "status": "pass",
+      "detail": "Approved 1 x D0169 for INR 148",
+      "violations": [],
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "turns": 2,
+      "latency_ms": 295.54
+    }
+  ]
+}

@@ -2,11 +2,16 @@
 
 ## Request paths
 
-A single FastAPI process hosts a local checkout page, a REST API and the official Python MCP server. The page exercises REST directly. A future Genie chat client will call MCP.
+A single FastAPI process hosts the chat page, manual menu, REST API and official Python MCP server. The browser uses REST for the manual menu. Genie uses the SDK client and Streamable HTTP via an in-process ASGI transport. The fixed localhost URL keeps bearer tokens inside the process while exercising the same authenticated /mcp route as external clients.
 
 ```mermaid
 flowchart TD
-    Demo[Demo in browser] --> REST[FastAPI routes]
+    Demo[Browser] --> REST[Manual menu routes]
+    Demo --> Chat[POST /api/chat]
+    Chat --> Controller[Genie controller]
+    Controller <--> Planner[Local parser or Gemini]
+    Controller --> MCP[Python MCP client]
+    MCP --> Tools
     Client[External MCP client] --> Tools[Streamable HTTP tools]
     REST --> Services[Catalogue and commerce]
     Tools --> Services
@@ -15,7 +20,9 @@ flowchart TD
 
 ## Trust and ownership
 
-The evaluation endpoint creates a new isolated account without login credentials. Normal signup stores a random salt and scrypt password hash. Bearer tokens are random, stored by digest and expire after 24 hours. Logout revokes the current session. The demo keeps its bearer token in memory and starts a fresh account on page refresh.
+The evaluation endpoint creates a new isolated account without login credentials. Normal signup stores a random salt and scrypt password hash. Bearer tokens are random, stored by digest and expire after 24 hours. Logout revokes the current session. Guests keep their bearer token in memory and start a fresh account on page refresh.
+
+The signed-in browser uses an HttpOnly, SameSite=Strict cookie scoped to /api, with Secure on HTTPS. The web session endpoints require a custom header. Authenticated cookie requests also require a tab marker derived from the current session, so an old tab cannot act as a newly signed-in account. No cross-origin requests are enabled. The server translates the cookie to a bearer header for its internal MCP client. External MCP clients always need their own bearer token.
 
 Every MCP request requires a bearer token, including initialization. Each tool resolves the authenticated user again inside the transaction. No tool accepts an arbitrary owner ID. SQL parameters are bound. Dataset descriptions are excluded from the schema. Dish IDs and prices come from the verified catalogue.
 
@@ -23,7 +30,22 @@ Every MCP request requires a bearer token, including initialization. Each tool r
 
 The user profile defines the strongest restrictions. Additional filters can narrow matches. Jain profiles require both vegetarian and Jain flags. Eggetarians can eat veg or egg. Allergen lists are independent. Unknown allergy names are rejected. Matching reflects only the provided labels. Cross-contact is unknown.
 
-Search applies cuisine, restaurant rating, price, spice, ETA and dietary filters before ranking up to three dishes per restaurant. The menu lists compatible dishes even if they exceed the budget. A single cart may contain dishes from one restaurant. The full quantity-adjusted total must fit the profile budget. Profile replacement clears the cart and pending preview. Temporary per-request restrictions and budget negotiation are future Genie work.
+Search applies cuisine, restaurant rating, price, spice, ETA and dietary filters before ranking up to three dishes per restaurant. Genie uses dish_query for food keywords. During testing, “chicken biryani” matched a Chicken Kathi Roll from Biryani Express because the original search pooled names. Dish keywords now have to match the dish itself. A Delhi regression test checks the no-match case and a Mumbai case checks two affordable portions.
+
+The menu lists compatible dishes even if they exceed the budget. A cart holds items from one restaurant. The full quantity-adjusted total must fit both the profile budget and any temporary cap. “Under ₹300” means at most ₹299 in this integer-price catalogue. A budget command can raise that cap up to the saved limit. Per-user cart_rules also store extra diet, allergen and ETA constraints. These survive item removal and clear after checkout or profile replacement. A new conflicting restriction blocks checkout but keeps existing lines visible for removal. A swap removes the old line and adds its replacement in one transaction. Failed replacements roll back.
+
+## How Genie chooses an action
+
+The controller handles exact approvals, refusals, edits, previews, tracking and cancellation. General meal requests go to a local vocabulary parser or Gemini. The proposed plan can request a search, an order preview, a swap or a clarifying question. The model cannot supply checkout credentials, a price, a dish ID or an approval. Only authenticated MCP results supply the dish ID and totals. Known explicit limits are parsed independently before the model call. The catalogue supports a limited set of labels and free-form language can be misunderstood.
+
+Generic ranked lists bypass the model and return `source=catalogue`. Only the Gemini planning request can retry on transient failures. The client uses short exponential backoff with jitter and a 15-second total deadline. An extended Retry-After ends the attempt without waiting or sending another request. If the model is unavailable, recognized browsing requests can return `source=catalogue_fallback` using the same authenticated MCP search and constraints. The fallback never adds a dish or submits an order. Invalid credentials and rate limits still surface separately.
+
+The controller asks one question on ambiguous input and uses the current cart for follow-ups. Browser tool events stream over NDJSON and the final reply is composed from the actual result. The model never receives the tool trace or the saved address.
+
+### Two kinds of memory
+
+- A session has one current recommendation list. The database stores up to three dish IDs, a quantity, a list ID, the cart revision and a five-minute expiry. “The second one” resolves to the second stored ID only for the same session, list and revision. The MCP cart edit checks the revision again. Sign-out deletes the list. No conversation transcripts are stored.
+- Order memory uses existing order snapshots. Among the latest 20 orders, the most common delivered combination of dish IDs and quantities is the usual. The most recent matching order breaks a tie. The repeat_order tool selects a delivered order owned by the caller and copies only dish IDs and quantities into an empty cart. Every line is validated by the standard edit path in a single transaction. A changed city, allergen, price or budget can block the entire repeat. Old prices, addresses, confirmation IDs and payment authority never carry over. Genie requests a new preview and waits for approval.
 
 Travel time is straight-line Haversine distance at 20 km/h rounded up to whole minutes. Add the longest prep time in the cart. City centres are defaults for profiles without coordinates. No geocoding, delivery fees or taxes. The simulator trusts the dataset is_open flag. Opening hours are informational.
 
@@ -37,12 +59,18 @@ SQLite starts writes with BEGIN IMMEDIATE. PostgreSQL locks the user's row befor
 4. Above ₹2,000 the first attempt returns a second challenge. Show the amount and ask again. The next call needs both IDs.
 5. Order creation, preview consumption and cart clearing commit together. The preview digest also has a unique order constraint.
 
-The server can verify the protocol sequence. A third-party client must collect genuine consent. A model that sees a preview token cannot be trusted to infer a user's consent. The planned Genie controller must withhold placement until the user approves the current preview.
+The server can verify the protocol sequence. A third-party client must collect genuine consent. Genie only calls place_order on a separate, explicit approval message containing the current review. All other messages invalidate the supplied review. The high-value challenge returns a new review object and requires another approval.
 
 ## Delivery simulator
 
 The order snapshot preserves historical quantities, prices and destination. Elapsed time determines the current stage even after restart. The offsets are 0, 10, 25, 50 and 90 seconds for PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED respectively. Cancellation is permitted before PREPARING. The demo polls every three seconds.
 
+## Dataset and evaluation
+
+`verify_dataset.py` checks the JSON against pinned v1 hashes and reads the SQLite catalogue in read-only mode. It compares IDs and retained fields and also checks extracted CSVs when present. The source data contains spice level 0 despite the published 1–5 range. A regression check orders fruit custard from R007 and checks that the top eligible dish D0153 remains searchable.
+
+`evaluate.py` runs the application lifespan and authenticated HTTP routes with FastAPI TestClient. It overrides database settings before importing the app, uses a temporary SQLite database and disables paid calls by default. `eval_checks.py` reads the original catalogue independently of production search. A blocked case earns zero credit and requires a no-match response plus a catalogue check. Two extra requests exercise high-value consent and an actual injected listing outside the score. The report omits bearer tokens, approval IDs and order IDs.
+
 ## Before public deployment
 
-Test the PostgreSQL path and migrations on a separate database. Use HTTPS, configure PUBLIC_HOST, add rate limits to account creation and login, expire evaluation data and test the public endpoint with Inspector. Add the Genie chat, human confirmation state and an independent end-to-end evaluation runner for the supplied intents.
+Test the PostgreSQL path and migrations on a separate database. Use HTTPS, configure PUBLIC_HOST, add rate limits to account creation, login and paid model calls, expire evaluation data and test the public endpoint with Inspector.

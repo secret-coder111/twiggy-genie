@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from .db import transaction
-from .models import Profile
+from .models import CartRules, Profile
 
 
 def digest(value):
@@ -54,7 +54,7 @@ def identity(db, header, lock=False):
     scheme, _, token = (header or "").partition(" ")
     if scheme.lower() != "bearer" or not token or len(token) > 128:
         raise HTTPException(401, "Bearer token required")
-    query = """SELECT u.id, u.profile, u.revision FROM users u
+    query = """SELECT u.id, u.email, u.profile, u.revision FROM users u
                JOIN sessions s ON u.id=s.user_id WHERE s.digest=? AND s.expires>?"""
     if db.postgres and lock:
         query += " FOR UPDATE OF u"
@@ -62,6 +62,8 @@ def identity(db, header, lock=False):
     if not user:
         raise HTTPException(401, "Invalid or expired token")
     user["profile"] = json.loads(user["profile"])
+    row = db.one("SELECT rules FROM cart_rules WHERE user_id=?", user["id"])
+    user["rules"] = CartRules.model_validate_json(row["rules"]) if row else CartRules()
     return user
 
 
@@ -69,6 +71,7 @@ def update_profile(db, user, profile):
     db.execute("UPDATE users SET profile=?,revision=revision+1 WHERE id=?",
                profile.model_dump_json(), user["id"])
     db.execute("DELETE FROM previews WHERE user_id=?", user["id"])
+    db.execute("DELETE FROM cart_rules WHERE user_id=?", user["id"])
     # A changed allergy, diet or city must never leave unsafe lines in a cart.
     db.execute("DELETE FROM cart_items WHERE user_id=?", user["id"])
     return profile

@@ -18,9 +18,17 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
     digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat_choices (
+    session_digest TEXT PRIMARY KEY REFERENCES sessions(digest) ON DELETE CASCADE,
+    list_id TEXT NOT NULL, revision INTEGER NOT NULL, expires BIGINT NOT NULL,
+    dish_ids TEXT NOT NULL, quantity INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cart_items (
     user_id TEXT NOT NULL REFERENCES users(id), dish_id TEXT NOT NULL REFERENCES dishes(id),
     quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 50), PRIMARY KEY(user_id, dish_id)
+);
+CREATE TABLE IF NOT EXISTS cart_rules (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), rules TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS previews (
     digest TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE REFERENCES users(id),

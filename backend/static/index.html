@@ -3,41 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Twiggy Genie · Try an order</title>
+<title>Twiggy Genie · Chat &amp; order</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/assets/style.css">
 <script defer src="/assets/app.js"></script>
+<script defer src="/assets/account.js"></script>
 </head>
 <body>
-<header><nav><strong><span class="logo">✳</span> twiggy <i>genie</i></strong>
-<a href="/docs">API docs ↗</a></nav></header>
+<header><nav>
+  <strong><span class="logo">✳</span> twiggy <i>genie</i></strong>
+  <div class="links">
+    <button id="login" class="plain">Sign in</button>
+    <button id="join">Create account</button>
+    <button id="account" class="plain" hidden>My profile</button>
+    <button id="logout" class="light" hidden>Sign out</button>
+  </div>
+</nav></header>
 <main>
-  <section class="intro">
-    <div><small>COMMERCE DEMO &nbsp; / &nbsp; BENGALURU</small>
-    <h1>Something <em>spicy?</em></h1>
-    <p>Vegetarian · No listed peanuts · ₹600 cart budget</p></div>
-    <button id="reset" class="light">New test user</button>
-  </section>
   <div class="layout">
-    <section>
+    <section class="workspace">
+      <div class="tabs" aria-label="Order method">
+        <button id="ask" aria-pressed="true">Ask Genie</button>
+        <button id="browse" aria-pressed="false">Browse menu</button>
+        <button id="orders" aria-pressed="false">My orders</button>
+        <span id="mode"></span>
+      </div>
+      <section id="chat">
+        <div id="conversation" role="log" aria-label="Chat with Genie">
+          <div class="welcome">
+            <small id="location">PRACTICE ORDER</small>
+            <h1>What are you<br><em>craving?</em></h1>
+            <p>Tell me what you like, how much you want to spend and when you need it.</p>
+            <div class="suggestions">
+              <button id="usual" hidden class="light">Order my usual</button>
+              <button id="quickMeal" class="light">Order a spicy Mysore dosa under ₹300 in 30 minutes</button>
+              <button class="light">Show me South Indian food</button>
+              <button class="light">Order a mild dinner</button>
+            </div>
+          </div>
+        </div>
+        <div id="actions"></div>
+        <form id="composer">
+          <input id="message" required maxlength="600" aria-label="Message Genie" autocomplete="off"
+                 placeholder="Ask Genie for a meal…">
+          <button id="send" type="submit">Send ↑</button>
+        </form>
+        <p id="modeHint"></p>
+      </section>
+      <section id="catalogue" hidden>
       <form id="filters">
         <label>Search<input name="query" placeholder="Dish or restaurant" maxlength="100"></label>
         <label>Max ₹ per dish<input name="max_price" type="number" min="1" value="299" required></label>
         <label>ETA in minutes<input name="max_eta" type="number" min="1" value="30" required></label>
-        <label>Spice<select name="min_spice"><option value="4">Hot 4+</option><option value="3">Medium 3+</option><option value="1">Any</option></select></label>
+        <label>Spice<select name="min_spice"><option value="4">Hot 4+</option><option value="3">Medium 3+</option><option value="0">Any</option></select></label>
         <button>Search</button>
       </form>
       <h2 id="count">Finding dishes…</h2>
       <div id="results"></div>
+      </section>
+      <section id="history" hidden>
+        <div class="row"><h2>Recent orders</h2><button id="refreshOrders" class="light">Refresh</button></div>
+        <p class="detail">Your latest 20 orders. Repeating a delivered meal checks current prices and preferences first.</p>
+        <div id="orderList" aria-live="polite"></div>
+      </section>
     </section>
     <aside>
-      <h2>Your cart</h2>
+      <div class="profileHeader">
+        <small id="profileTitle">YOUR PROFILE</small>
+        <button id="editProfile" class="plain">Edit</button>
+      </div>
+      <h2 id="city"></h2>
+      <p id="address" class="detail"></p>
+      <p id="prefs"></p>
+      <p id="avoid"></p>
+      <p id="rules"></p>
+      <h2 class="cartTitle">Your cart <span id="badge">0</span></h2>
       <div id="cart"></div>
       <div id="review"></div>
       <p id="notice" role="alert"></p>
       <div id="tracking" aria-live="polite"></div>
       <p class="muted">Practice orders only. No payment or real delivery. Ingredients are based on catalogue labels.</p>
+      <div class="utilities">
+        <button id="reset" class="plain">New test user</button>
+        <a href="/docs">API docs ↗</a>
+      </div>
     </aside>
   </div>
 </main>
+<dialog id="profileDialog" aria-labelledby="dialogTitle">
+  <form id="profileForm" method="dialog">
+    <div class="row"><small>TWIGGY GENIE</small>
+      <button type="button" id="closeDialog" class="plain" aria-label="Close">×</button>
+    </div>
+    <h2 id="dialogTitle"></h2>
+    <p id="dialogIntro"></p>
+    <fieldset id="credentials">
+      <label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label>
+      <label>Password<input type="password" name="password" required minlength="10" maxlength="128"
+        autocomplete="current-password" placeholder="At least 10 characters"></label>
+    </fieldset>
+    <fieldset id="preferences">
+      <div class="pair">
+        <label>City<select name="city" required>
+          <option>Bengaluru</option><option>Chennai</option><option>Delhi</option>
+          <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
+        </select></label>
+        <label>Default budget (₹)<input type="number" name="budget" min="1" max="100000" step="1" required></label>
+      </div>
+      <label>Delivery address<input name="address" maxlength="300" placeholder="Leave blank for the city centre" autocomplete="off"></label>
+      <label>Diet<select name="diet">
+        <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+        <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option>
+      </select></label>
+      <fieldset class="allergens"><legend>Allergens to exclude</legend>
+        <label><input type="checkbox" name="allergens" value="peanut">Peanut</label>
+        <label><input type="checkbox" name="allergens" value="tree_nut">Tree nuts</label>
+        <label><input type="checkbox" name="allergens" value="dairy">Dairy</label>
+        <label><input type="checkbox" name="allergens" value="egg">Egg</label>
+        <label><input type="checkbox" name="allergens" value="soy">Soy</label>
+        <label><input type="checkbox" name="allergens" value="gluten">Gluten</label>
+        <label><input type="checkbox" name="allergens" value="shellfish">Shellfish</label>
+      </fieldset>
+      <p class="detail">Based on catalogue labels only. Cross-contact is unknown.</p>
+    </fieldset>
+    <label id="clearWarning" hidden><input type="checkbox" name="clear">
+      I understand that changing my profile clears my cart, order limits and preview.</label>
+    <p class="warning" role="alert" id="profileError"></p>
+    <button type="submit" id="saveProfile">Save</button>
+    <button type="button" id="switchAuth" class="plain"></button>
+  </form>
+</dialog>
 </body>
 </html>

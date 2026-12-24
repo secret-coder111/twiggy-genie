@@ -36,9 +36,12 @@ def invoke(ctx, fn, *args, write=False):
 @server.tool()
 def search_restaurants(ctx: Context, query: str = "", cuisine: str = "", diet: Diet | None = None,
                        min_rating: float = 0, max_price: int | None = None, max_eta: int | None = None,
-                       min_spice: int = 1, max_spice: int = 5) -> Results:
-    """Find open restaurants and up to three matching dishes each. Price in INR, ETA in minutes."""
-    filters = Filters(query=query, cuisine=cuisine, diet=diet, min_rating=min_rating,
+                       min_spice: int = 0, max_spice: int = 5, dish_query: str = "",
+                       restaurant_name: str = "") -> Results:
+    """Open restaurants with three matches each. dish_query only matches dish names.
+    restaurant_name is exact. Price in INR, ETA in minutes."""
+    filters = Filters(query=query, dish_query=dish_query, restaurant_name=restaurant_name,
+                      cuisine=cuisine, diet=diet, min_rating=min_rating,
                       max_price=max_price, max_eta=max_eta, min_spice=min_spice, max_spice=max_spice)
     return invoke(ctx, catalogue.search, filters)
 
@@ -51,9 +54,18 @@ def get_menu(ctx: Context, restaurant_id: str) -> Menu:
 
 @server.tool()
 def add_to_cart(ctx: Context, dish_id: str, quantity: int = 1,
-                mode: Literal["add", "set", "remove"] = "add") -> Cart:
-    """Add a dish, set its absolute quantity or remove it. This invalidates earlier previews."""
-    return invoke(ctx, commerce.edit, CartEdit(dish_id=dish_id, quantity=quantity, mode=mode), write=True)
+                mode: Literal["add", "set", "remove"] = "add",
+                replace_dish_id: str | None = None, expected_revision: int | None = None) -> Cart:
+    """Add, set absolute quantity or remove. Add with replace_dish_id swaps one line atomically."""
+    return invoke(ctx, commerce.edit, CartEdit(dish_id=dish_id, quantity=quantity, mode=mode,
+                  replace_dish_id=replace_dish_id, expected_revision=expected_revision), write=True)
+
+
+@server.tool()
+def repeat_order(ctx: Context, order_id: str | None = None, expected_revision: int | None = None) -> Cart:
+    """Restore a delivered meal into an empty cart. Omit order_id for the user's usual.
+    Always show a fresh preview and wait for approval. This does not place an order."""
+    return invoke(ctx, commerce.repeat_order, order_id, expected_revision, write=True)
 
 
 @server.tool()

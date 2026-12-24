@@ -2,13 +2,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
+from dotenv import load_dotenv
 
-from . import auth, catalogue, commerce, tools
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+from . import auth, catalogue, commerce, tools, web_session
+from .agent.routes import router as chat_router
 from .db import counts, initialize, transaction
 from .models import Approval, CartEdit, Credentials, Filters, Profile, Signup
 
@@ -21,6 +23,8 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Twiggy Commerce", version="0.1.0", lifespan=lifespan)
+app.include_router(chat_router)
+app.include_router(web_session.router)
 STATIC = Path(__file__).with_name("static")
 
 
@@ -56,19 +60,24 @@ def login(data: Credentials):
     return auth.login(data)
 
 
-def session(request: Request, bearer: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())]):
+def session(request: Request, response: Response, header: Annotated[str, Depends(web_session.authorization)]):
+    response.headers["Cache-Control"] = "no-store"
     write = request.method != "GET"
     with transaction(write) as db:
-        yield db, auth.identity(db, request.headers.get("authorization"), write)
+        yield db, auth.identity(db, header, write)
 
 
 Session = Annotated[tuple, Depends(session, scope="function")]
 
 
 @app.post("/api/auth/logout")
-def logout(request: Request, session: Session):
+def logout(request: Request, response: Response, session: Session,
+           header: Annotated[str, Depends(web_session.authorization)]):
     db, _ = session
-    db.execute("DELETE FROM sessions WHERE digest=?", auth.digest(request.headers["authorization"].split(" ", 1)[1]))
+    token = header.split(" ", 1)[1]
+    db.execute("DELETE FROM sessions WHERE digest=?", auth.digest(token))
+    if request.cookies.get(web_session.COOKIE) == token:
+        response.delete_cookie(web_session.COOKIE, path="/api")
     return {"ok": True}
 
 
@@ -111,6 +120,11 @@ def preview(session: Session):
 @app.post("/api/orders")
 def place(data: Approval, session: Session):
     return commerce.place(*session, data)
+
+
+@app.get("/api/orders")
+def history(session: Session):
+    return commerce.history(*session)
 
 
 @app.get("/api/orders/{order_id}")

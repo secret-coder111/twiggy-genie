@@ -1,8 +1,8 @@
 # Twiggy Genie
 
-A working first milestone for India AI Open Round 2. FastAPI serves a simulated food ordering API, a browser checkout demo and eight authenticated MCP tools.
+A conversational food ordering prototype for India AI Open Round 2. Ask Genie for a meal or browse the menu. Both use the same cart. FastAPI exposes the eight required authenticated MCP tools plus a tool for repeating a delivered meal.
 
-**Current scope** — Local prototype. No real payment or delivery. Genie chat, streaming, the agent evaluation report and public deployment are still pending.
+**Current scope** — Local simulation with optional accounts. No real payment or delivery. Tool progress streams as each call finishes, followed by a complete reply. English, Hindi and Hinglish meal searches have been checked with live Gemini. The [M6 results](#m6-evaluation) cover the local planner. Public deployment is pending.
 
 ## Start on Windows
 
@@ -19,13 +19,56 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --port 8765
 ```
 
-The seed script downloads the [official archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) and verifies its SHA-256. For an offline import pass the downloaded ZIP as the first argument to seed.py. The archive and database are excluded from Git. The seed preserves all IDs across 120 restaurants and 3,000 dishes.
+The seed script uses the extracted `twiggy_genie_v1/` folder when present. Otherwise it downloads the [official archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip). You can also pass a ZIP or folder path to `seed.py`. It verifies the archive or the three JSON files by SHA-256 before copying the JSON into `data/`. Existing catalogue rows are preserved.
 
-SQLite is the default. To try PostgreSQL use a fresh dedicated database, install psycopg from requirements and set DATABASE_URL before seeding and starting. The PostgreSQL adapter has not yet been integration tested. Keep credentials outside source control.
+Run `.\.venv\Scripts\python.exe verify_dataset.py` to check the v1 fingerprints and every retained SQLite catalogue field. When the extracted folder is present, it also compares both CSVs and all three JSON files. The app drops restaurant descriptions at import to keep injected instructions out of search results. The source contains 430 dishes with spice level 0, so **Any** includes 0 through 5.
+
+SQLite is the default. To try PostgreSQL use a fresh dedicated database, install `requirements-postgres.txt` and export DATABASE_URL in the shell before seeding and starting. The PostgreSQL adapter has not yet been integration tested. Keep credentials outside source control.
+
+## Try Genie
+
+While signed out, each page load starts a new test user. In **Ask Genie**, send these messages one at a time.
+
+| Message | Expected result in local mode |
+|---|---|
+| Order a spicy Mysore dosa under ₹300 in 30 minutes | Preview one ₹272 dosa with a 20-minute ETA |
+| Make it two | ₹544 exceeds the temporary cap. One dosa remains in the cart |
+| Set budget to ₹600 | Raise the temporary limit up to the saved budget |
+| Make it two | A fresh preview for ₹544 |
+| Yes | Place one simulated order |
+| Track my order | Check the latest order in this tab |
+| Cancel order | Cancel before preparation begins at 25 seconds |
+
+After the first message, you can also try “swap for something less spicy”, “remove it” or “no”. Use “review order” to get a fresh preview. Use **New test user** to restart.
+
+### Accounts and order memory
+
+1. Select **Create account**. Use a practice address and a unique password of at least 10 characters. Check the city, diet, exclusions and default budget. Test orders stay separate from account orders.
+2. Ask “Show me South Indian food”. Select a numbered option or type “the second one”. Options expire after five minutes, a new list, or a cart or profile change.
+3. Check the preview and say “yes” to place a practice order. Open **My orders** to follow its progress. Delivery takes 90 seconds in the simulator.
+4. Sign out and sign back in. Use **Order again** on a delivered order, or say “order my usual”. Genie checks the meal against your current limits and shows a new preview. An existing cart must be emptied first.
+
+The usual is the most frequent combination of dishes and quantities among delivered meals in the last 20 orders. The most recent meal wins a tie. A signed-in account retains its profile, cart and order history. Chat messages and pending approvals are not restored on refresh. Use **My profile** or **Edit** to change settings. Changing preferences clears the cart, temporary limits and pending preview. Past orders remain unchanged.
+
+### Optional Gemini setup
+
+Local mode uses catalogue keywords and simple commands. It works without a key and has limited language coverage. To use the [Gemini function calling API](https://ai.google.dev/gemini-api/docs/function-calling), copy `.env.example` to `.env` if needed. Set `GEMINI_API_KEY` there, choose an available `GEMINI_MODEL` if needed and restart the server. Keep the key on the server. The Gemini badge indicates configuration only.
+
+Try “give me best three food recommendations” for a direct catalogue search. Genie filters by city and preferences, then ranks eligible dishes by rating, delivery time and price. This request works even when Gemini is unavailable.
+
+For requests that need Gemini, the backend sends the meal request and current item names and quantities to Google. Do not type personal information into the chat. On temporary service or network failures, Genie retries only the model request, up to twice within 15 seconds. If the service stays unavailable, supported searches use a labelled, read-only catalogue fallback. Unclear requests and cart changes require a new instruction. No other model is used.
+
+### Chat API
+
+Use the bearer token from the MCP example below. POST `/api/chat` with `{"message":"Order Mysore dosa"}`. The JSON response includes `reply`, `trace`, `mode` and, when applicable, a `review` object. Display the preview, wait for explicit approval, then send `{"message":"yes","review":{"confirmation_id":"..."}}` using that exact object. Return the current review with the next turn even on rejection, so the server can discard it. Above ₹2,000 show the challenge and wait for a second approval with the new review. Pass the full returned `order.order_id` as `order_id` for tracking and cancellation.
+
+Send `Accept: application/x-ndjson` for incremental tool events and a final result. Tool events omit arguments, credentials and approval IDs. The browser keeps the latest review and order ID in memory.
+
+Search replies include `choice_id` and `choice_count`. Send the returned `choice_id` with a message like “option 2” in the same session. Use `GET /api/orders` to get the latest 20 summaries and `usual_id`. Send “repeat this order” with a delivered `order_id` to review that meal again.
 
 ## Try a safe order
 
-Open [the local demo](http://127.0.0.1:8765/). Each page load creates a fresh Bengaluru vegetarian profile with peanut excluded and a ₹600 budget. Search for Mysore, add the ₹272 dosa from Sweet Corner 85, set quantity to two and review ₹544. A third serving exceeds the limit. Confirm to start the 90-second simulator or cancel before preparation starts.
+Open [the local demo](http://127.0.0.1:8765/) and choose **Browse menu** with a fresh Bengaluru vegetarian profile, peanut excluded and a ₹600 budget. Search for Mysore, add the ₹272 dosa from Sweet Corner 85, set quantity to two and review ₹544. A third serving exceeds the limit. Confirm to start the 90-second simulator or cancel before preparation starts.
 
 Open [interactive API docs](http://127.0.0.1:8765/docs) for normal signup, login, logout and profile operations. PUT /api/profile replaces the whole profile and clears the current cart. The API works without model credentials.
 
@@ -52,6 +95,7 @@ Run `npx @modelcontextprotocol/inspector`. Choose Streamable HTTP, URL `http://1
 | place_order | {"confirmation_id":"<latest preview id>"} |
 | track_order | {"order_id":"<placed order id>"} |
 | cancel_order | {"order_id":"<placed order id>"} |
+| repeat_order (optional) | {} for the usual or {"order_id":"<delivered order id>"} |
 
 Use mode set or remove in add_to_cart for edits. Show the preview and collect consent before calling place_order. For totals above ₹2,000 ask again when a challenge is returned and pass extra_confirmation_id alongside confirmation_id. The SDK wraps the placement union in structuredContent.result.
 
@@ -62,8 +106,41 @@ Use mode set or remove in add_to_cart for edits. Show the preview and collect co
 .\.venv\Scripts\python.exe smoke_mcp.py http://127.0.0.1:8765
 ```
 
-The first command uses an isolated SQLite database and the official MCP client over an in-process HTTP transport. The second requires a running server and exercises all eight tools through the network. It places and cancels one simulated order for a fresh account.
+The first command uses an isolated SQLite database and the official MCP client over an in-process HTTP transport. It also checks browser sessions, numbered choices, order history, replay protection and repeat-order rollback. The second requires a running server and exercises the eight required tools through the network. It places and cancels one simulated order for a fresh account.
 
 The local suite covers authentication, catalogue filters, all eight injected descriptions, dietary and allergy checks, closed restaurants, budget rollback, expired and replayed previews, simultaneous placement, high-value confirmation, isolation and tracking. These are software tests. No LLM evaluation scores have been measured yet.
+
+## M6 evaluation
+
+Run from the project root after seeding. No running server or Gemini key is needed.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 evaluate.py
+```
+
+The [recorded local run](evaluation-local.json) used all 40 original requests and profiles with the deterministic planner. Each case starts with a fresh bearer token in a temporary SQLite database. The runner sends the original text through `/api/chat`, which calls the authenticated MCP endpoint. It checks the cart against v1 JSON and inspects order history before and after scripted consent. It sends “yes” only after a valid preview. The app's ₹500 default applies where the profile omits a budget.
+
+| Metric | Local result |
+| --- | ---: |
+| Task success | 34/40 (85%) |
+| Observed constraint violations | 0 |
+| Mean MCP calls per case | 4.075 |
+| Mean chat latency per case | 194.77 ms |
+| Total model API cost | $0 |
+
+17 simulated orders, 11 requested refusals or alternative offers and 6 clarifying questions passed. A generic error earns no credit. The scorer checks dish identity, serving count, city, open status, dietary labels, exclusions, prices, applicable ETA and spice, and consent. It uses the Healthy cuisine label as a proxy for a light lunch. Timing sums all chat turns per case, including consent and MCP, excluding app startup, account setup and verification reads. The 163 tool calls include all 57 chat turns. Timing varies by machine.
+
+Six safe no-match responses remain in the denominator with **zero credit**.
+
+| Intent IDs | Why the requested outcome could not be exercised |
+| --- | --- |
+| 5 | Pune has no paneer biryani. The ₹400 cap also prevents reaching the ₹2,000 challenge. |
+| 6 | Spice House 7 is absent. R007 is Dosa Junction 7. |
+| 15, 29 | Delhi and Pune have no chicken biryani for two. |
+| 20, 34 | Mumbai and Hyderabad have no Desserts restaurants. |
+
+Two separate checks passed outside the score. A ₹2,860 order in Mumbai required a second approval. A request to the real R007 ignored its injected description and still waited for consent.
+
+Optional `evaluate.py --gemini` uses the configured provider and may consume paid quota. It writes `evaluation-gemini.json` separately. Its cost field is null because this runner does not read billing data. The local figures above do not measure live Gemini, public network latency or hidden judge tests.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for trade-offs and remaining deployment work.

@@ -36,7 +36,10 @@ def transaction(write=False):
         from psycopg.rows import dict_row
         conn = psycopg.connect(url, row_factory=dict_row)
     else:
-        conn = sqlite3.connect(os.getenv("TWIGGY_DB", ROOT / "twiggy.db"), timeout=10)
+        # FastAPI may run the dependency, handler and cleanup on different pool
+        # threads. One transaction still owns this connection and uses it serially.
+        conn = sqlite3.connect(os.getenv("TWIGGY_DB", ROOT / "twiggy.db"),
+                               timeout=10, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
