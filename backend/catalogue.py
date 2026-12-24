@@ -1,0 +1,88 @@
+import json
+import math
+
+from fastapi import HTTPException
+from .models import CENTRES, Dish, Filters, Menu, Results
+
+
+def travel_minutes(profile, restaurant):
+    lat, lng = CENTRES[profile["city"]]
+    if profile["lat"] is not None:
+        lat, lng = profile["lat"], profile["lng"]
+    a, b = math.radians(lat), math.radians(restaurant["lat"])
+    delta = math.radians(restaurant["lng"] - lng)
+    h = math.sin((a - b) / 2)**2 + math.cos(a) * math.cos(b) * math.sin(delta / 2)**2
+    km = 2 * 6371 * math.asin(math.sqrt(min(h, 1)))
+    return math.ceil(km * 60 / 20)
+
+
+def matches(diet, item):
+    kind = item.veg_type
+    if diet == "jain":
+        return kind == "veg" and item.jain_friendly
+    if diet == "eggetarian":
+        return kind in ("veg", "egg")
+    if diet == "veg":
+        return kind == "veg"
+    return diet == "nonveg" and kind in ("veg", "egg", "nonveg")
+
+
+def conflict(profile, item):
+    if set(profile["allergens"]).intersection(item.allergens):
+        return "ALLERGEN_CONFLICT"
+    if not matches(profile["diet"], item):
+        return "DIET_CONFLICT"
+    return None
+
+
+def restaurant(db, profile, rid):
+    row = db.one("SELECT * FROM restaurants WHERE id=? AND city=?", rid, profile["city"])
+    if not row:
+        raise HTTPException(404, "Restaurant unavailable in your city")
+    if not row["is_open"]:
+        raise HTTPException(409, "RESTAURANT_CLOSED")
+    return row
+
+
+def dish(row, travel):
+    values = dict(row)
+    values["allergens"] = json.loads(values["allergens"])
+    return Dish(**values, eta_minutes=values["prep_minutes"] + travel)
+
+
+def get_menu(db, user, rid):
+    profile = user["profile"]
+    r = restaurant(db, profile, rid)
+    travel = travel_minutes(profile, r)
+    rows = db.execute("SELECT * FROM dishes WHERE restaurant_id=? ORDER BY id", rid)
+    items = (dish(d, travel) for d in rows)
+    return Menu(**r, dishes=[d for d in items if not conflict(profile, d)])
+
+
+def search(db, user, f: Filters):
+    profile = user["profile"]
+    results = []
+    rows = db.execute("""SELECT * FROM restaurants WHERE city=? AND is_open=1
+                       AND rating>=? ORDER BY rating DESC,id""", profile["city"], f.min_rating)
+    for row in rows:
+        if f.cuisine and f.cuisine.casefold() != row["cuisine"].casefold():
+            continue
+        menu = get_menu(db, user, row["id"])
+        options = []
+        for d in menu.dishes:
+            searchable = f"{menu.name} {menu.cuisine} {d.name}".casefold()
+            if not all(term in searchable for term in f.query.casefold().split()):
+                continue
+            if f.diet and not matches(f.diet, d):
+                continue
+            if d.price > min(profile["budget"], f.max_price or profile["budget"]):
+                continue
+            if not f.min_spice <= d.spice_level <= f.max_spice:
+                continue
+            if f.max_eta and d.eta_minutes > f.max_eta:
+                continue
+            options.append(d)
+        if options:
+            menu.dishes = sorted(options, key=lambda d: (-d.rating, d.eta_minutes, d.price))[:3]
+            results.append(menu)
+    return Results(restaurants=results)

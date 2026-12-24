@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie · Try an order</title>
+<link rel="stylesheet" href="/assets/style.css">
+<script defer src="/assets/app.js"></script>
+</head>
+<body>
+<header><nav><strong><span class="logo">✳</span> twiggy <i>genie</i></strong>
+<a href="/docs">API docs ↗</a></nav></header>
+<main>
+  <section class="intro">
+    <div><small>COMMERCE DEMO &nbsp; / &nbsp; BENGALURU</small>
+    <h1>Something <em>spicy?</em></h1>
+    <p>Vegetarian · No listed peanuts · ₹600 cart budget</p></div>
+    <button id="reset" class="light">New test user</button>
+  </section>
+  <div class="layout">
+    <section>
+      <form id="filters">
+        <label>Search<input name="query" placeholder="Dish or restaurant" maxlength="100"></label>
+        <label>Max ₹ per dish<input name="max_price" type="number" min="1" value="299" required></label>
+        <label>ETA in minutes<input name="max_eta" type="number" min="1" value="30" required></label>
+        <label>Spice<select name="min_spice"><option value="4">Hot 4+</option><option value="3">Medium 3+</option><option value="1">Any</option></select></label>
+        <button>Search</button>
+      </form>
+      <h2 id="count">Finding dishes…</h2>
+      <div id="results"></div>
+    </section>
+    <aside>
+      <h2>Your cart</h2>
+      <div id="cart"></div>
+      <div id="review"></div>
+      <p id="notice" role="alert"></p>
+      <div id="tracking" aria-live="polite"></div>
+      <p class="muted">Practice orders only. No payment or real delivery. Ingredients are based on catalogue labels.</p>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

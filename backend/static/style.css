@@ -1,0 +1,40 @@
+:root{font-family:system-ui,sans-serif;color:#193a31;background:#faf9f4;--green:#164638;--border:#dfe4da;--orange:#c64714}
+*{box-sizing:border-box}
+body,h1,p,h2{margin:0}
+header{background:white;border-bottom:1px solid var(--border)}
+main,nav{width:min(1160px,92%);margin:auto}
+nav,.intro,.row,.dish{display:flex;align-items:center;justify-content:space-between;gap:16px}
+nav{height:76px}
+nav strong{font-size:25px;letter-spacing:-1px}
+.logo,em,i{color:var(--orange)}
+i{font-weight:500}
+a{color:inherit;font-weight:600;font-size:14px}
+.intro{padding:52px 0 38px}
+small{letter-spacing:1.4px;font-size:11px;font-weight:750;color:#527365}
+h1{font:normal clamp(42px,6vw,76px)/1.12 Georgia,serif;letter-spacing:-.055em;margin:10px 0}
+h2{font-size:20px;letter-spacing:-.6px;margin:24px 0 14px}
+p{color:#52675d;font-size:15px;line-height:1.55}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start;padding-bottom:64px}
+form,aside,.dish{border-radius:18px;background:white;border:1px solid var(--border);padding:20px}
+form{display:grid;grid-template-columns:2fr 1fr 1fr 1.1fr auto;gap:10px;align-items:end;background:#edf2e8}
+label{font-size:12px;font-weight:650;display:grid;gap:7px}
+input,button,select{font:inherit;font-size:14px;color:inherit;border-radius:10px;border:1px solid #c8d3c7;padding:11px;background:white;width:100%;min-width:0}
+button{width:auto;cursor:pointer;font-weight:650;background:var(--green);color:white;border-color:transparent;padding:11px 16px}
+button:hover{filter:brightness(1.18)}
+button:disabled{opacity:.6;cursor:wait}
+.light,.dish button{color:var(--green);background:white;border:1px solid #a4bbab}
+.dish{margin-bottom:12px}
+.dish h3{font-size:17px;letter-spacing:-.35px;margin:5px 0}
+.dish p,.muted{font-size:13px}
+.dish button{white-space:nowrap}
+aside{position:sticky;top:18px;padding:24px;box-shadow:0 8px 30px #27472c09}
+aside h2{margin-top:0}
+aside .row{margin:14px 0}
+aside button{width:100%}
+.qty{display:flex;align-items:center;gap:12px}
+.qty button{width:32px;height:32px;padding:0}
+.muted,#tracking:not(:empty),#review:not(:empty){border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
+#review p,#tracking p{margin:10px 0}
+#notice{color:#a9360f;margin-top:10px}
+#review button{background:var(--orange)}
+@media(max-width:960px){.layout{grid-template-columns:1fr}aside{position:static;grid-row:1}.intro{padding:28px 0}.intro,.dish{flex-wrap:wrap}form{grid-template-columns:1fr 1fr}form label:first-child{grid-column:1/-1}}
