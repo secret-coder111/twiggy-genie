@@ -14,12 +14,13 @@ from backend.main import app
 from smoke_mcp import run
 from chat_cases import ChatCases
 from account_cases import AccountCases
+from tracking_cases import TrackingCases
 
 logging.disable(logging.INFO)
 PROFILE = dict(city="Bengaluru", diet="veg", allergens=["peanut"], budget=600)
 
 
-class TestCommerce(AccountCases, ChatCases, unittest.TestCase):
+class TestCommerce(AccountCases, ChatCases, TrackingCases, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()

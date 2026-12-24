@@ -70,6 +70,14 @@ aside button{width:100%}
 .qty button{width:32px;height:32px;padding:0}
 .muted,#tracking:not(:empty),#review:not(:empty){border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
 #review p,#tracking p{margin:10px 0}
+.tracking-title,.tracking-steps,.delivery-update{display:flex;align-items:center;gap:6px}
+.tracking-title{justify-content:space-between}
+.tracking-steps{margin-top:14px}
+.tracking-steps span{background:#e7ede3;height:5px;flex:1;border-radius:5px}
+.tracking-steps .done{background:#31835c}
+#tracking .detail{display:block;margin:0 0 10px}
+.delivery-update{gap:10px;flex-wrap:wrap;font-size:14px;margin:12px 0;padding:4px 12px;border-left:3px solid #31835c}
+.delivery-update small{font-size:10px;letter-spacing:1px}
 #notice{color:#a9360f;margin-top:10px}
 #notice:empty,#profileError:empty{display:none}
 button.plain{color:var(--green);background:transparent;border:none;padding:6px 0;width:auto}

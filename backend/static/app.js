@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-let token, account, profile, timer, review, choiceId, orderId, currentCart, busy = false;
+let token, account, profile, review, choiceId, orderId, currentCart, busy = false;
 function element(tag, value, cls = "") {
   const el = document.createElement(tag);
   el.textContent = value;
@@ -115,31 +115,8 @@ async function place(approval) {
   render(await api("cart"));
   tracking(order);
 }
-function tracking(order) {
-  orderId = order.order_id;
-  clearTimeout(timer);
-  timer = null;
-  const panel = byId("tracking"), path = "orders/" + order.order_id;
-  panel.replaceChildren(element("strong", "Order " + order.order_id.slice(0,8)),
-    element("p", order.status.replaceAll("_", " ") + " · ₹" + order.total));
-  if (["PLACED","ACCEPTED"].includes(order.status)) {
-    panel.append(button("Cancel order", async () => {
-      tracking(await api(path + "/cancel", {}));
-      await loadHistory();
-    }, "light"));
-  }
-  if (!["DELIVERED","CANCELLED"].includes(order.status)) {
-    timer = setTimeout(() => {
-      if (busy) tracking(order);
-      else perform(async () => {
-        tracking(await api(path));
-        if (!byId("history").hidden || !timer) await loadHistory();
-      });
-    }, 3000);
-  }
-}
 async function start(signedIn) {
-  clearTimeout(timer);
+  stopTracking();
   forgetPreview();
   orderId = null;
   currentCart = null;

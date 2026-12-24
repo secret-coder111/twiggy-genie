@@ -63,7 +63,11 @@ The server can verify the protocol sequence. A third-party client must collect g
 
 ## Delivery simulator
 
-The order snapshot preserves historical quantities, prices and destination. Elapsed time determines the current stage even after restart. The offsets are 0, 10, 25, 50 and 90 seconds for PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED respectively. Cancellation is permitted before PREPARING. The demo polls every three seconds.
+The order snapshot preserves historical quantities, prices and destination. Elapsed time determines the current stage even after restart. The offsets are 0, 10, 25, 50 and 90 seconds for PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED respectively. Cancellation is permitted before PREPARING.
+
+The browser subscribes to one order at a time using Server-Sent Events over fetch, which supports the same authorization headers as the cart. No credential goes into the URL. The server checks ownership before opening the stream and every second in a short transaction. It uses the same simulator function as REST and MCP and sends only the order ID and status. This keeps cross-worker cancellation visible at the cost of one database read transaction per active stream per second.
+
+Each connection starts with the current status. Changes flow into the chat and tracking panel. Comments keep idle connections alive. Delivery, cancellation and session revocation end the stream. Switching users or orders aborts the old request. After a network interruption the client reconnects, skips duplicate snapshots and shows the latest state without replaying missed intermediate stages. Disable proxy buffering for this endpoint when deploying.
 
 ## Dataset and evaluation
 

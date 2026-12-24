@@ -99,8 +99,12 @@ async function saveProfile() {
   }
 }
 
+let historyVersion = 0;
 async function loadHistory() {
+  const version = ++historyVersion;
+  const owner = account || token;
   const history = await api("orders");
+  if (owner !== (account || token) || version !== historyVersion) return history;
   const list = byId("orderList");
   list.replaceChildren();
   welcome.querySelector("#usual").hidden = !history.usual_id;

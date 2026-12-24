@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-from . import auth, catalogue, commerce, tools, web_session
+from . import auth, catalogue, commerce, tools, tracking, web_session
 from .agent.routes import router as chat_router
 from .db import counts, initialize, transaction
 from .models import Approval, CartEdit, Credentials, Filters, Profile, Signup
@@ -25,6 +25,7 @@ async def lifespan(app):
 app = FastAPI(title="Twiggy Commerce", version="0.1.0", lifespan=lifespan)
 app.include_router(chat_router)
 app.include_router(web_session.router)
+app.include_router(tracking.router)
 STATIC = Path(__file__).with_name("static")
 
 

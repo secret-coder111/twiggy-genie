@@ -48,6 +48,14 @@ After the first message, you can also try “swap for something less spicy”, �
 3. Check the preview and say “yes” to place a practice order. Open **My orders** to follow its progress. Delivery takes 90 seconds in the simulator.
 4. Sign out and sign back in. Use **Order again** on a delivered order, or say “order my usual”. Genie checks the meal against your current limits and shows a new preview. An existing cart must be emptied first.
 
+### Live order tracking (G3)
+
+1. In **Ask Genie**, send “Show me three dishes”, select an option and check the preview. Choose **Yes, place order** for a practice order.
+2. Leave chat open. Updates appear in chat and the side panel at placement, acceptance (10 s), preparation (25 s), out for delivery (50 s) and delivery (90 s). Cancel before preparation to test the other terminal state.
+3. To follow another active order, use **My orders → Track order**. One order streams per tab. Reopening the app while signed in resumes the latest active order. Guests start fresh on reload.
+
+To inspect the stream, open the browser's Network tab and filter for `events`. The authenticated `GET /api/orders/{order_id}/events` returns `text/event-stream` with a current status snapshot, then changes only. The browser retries interrupted streams after three seconds. No Gemini request is needed for tracking.
+
 The usual is the most frequent combination of dishes and quantities among delivered meals in the last 20 orders. The most recent meal wins a tie. A signed-in account retains its profile, cart and order history. Chat messages and pending approvals are not restored on refresh. Use **My profile** or **Edit** to change settings. Changing preferences clears the cart, temporary limits and pending preview. Past orders remain unchanged.
 
 ### Optional Gemini setup
