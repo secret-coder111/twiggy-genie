@@ -9,6 +9,67 @@ from backend.db import transaction
 
 
 class ChatCases:
+    def test_mumbai_sweets_explain_real_city_coverage(self):
+        self.a = self.fresh(city="Mumbai", diet="nonveg", allergens=[])
+        requests = [
+            ("bhai mere ko meetha khana under 500 ruppess suggest me top 3 dishes", "mithai"),
+            ("tell me some sweet dishes under 600 ruppes", "No desserts"),
+            ("मुझे ५०० रुपये के अंदर कुछ मीठा दिखाओ", "मिठाई"),
+        ]
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch.object(httpx.AsyncClient, "post") as model:
+            for message, phrase in requests:
+                reply = self.say(message)
+                self.assertIn(phrase, reply["reply"])
+                self.assertEqual(reply["reason"], "desserts_unavailable_in_city")
+                for city in ("Mumbai", "Bengaluru", "Delhi", "Pune"):
+                    self.assertIn(city, reply["reply"])
+                self.assertNotIn("choice_id", reply)
+                self.assertNotIn("review", reply)
+            model.assert_not_awaited()
+        self.assertEqual(self.current()["items"], [])
+        self.assertEqual(self.client.get("/api/profile", headers=self.a).json()["city"], "Mumbai")
+
+    def test_available_sweets_offer_distinct_choices_under_budget(self):
+        for city in ("Bengaluru", "Delhi", "Pune"):
+            with self.subTest(city=city):
+                self.a = self.fresh(city=city, diet="nonveg", allergens=[])
+                result = self.say("bhai mere ko meetha khana under 500 ruppess suggest me top 3 dishes")
+                self.assertEqual(result["choice_count"], 3)
+                self.assertEqual(result["reply"].count("1 ×"), 3)
+                self.assertEqual(self.current()["budget"], 499)
+                self.assertEqual(self.current()["items"], [])
+                names = {line.split(" × ")[1].split(" · ")[0].split(" (")[0]
+                         for line in result["reply"].splitlines() if " × " in line}
+                self.assertEqual(len(names), 3)
+                choice = self.post("chat", {"message":"option 2", "choice_id":result["choice_id"]})
+                self.assertIn("review", choice)
+                self.assertNotIn("order", choice)
+                self.assertLess(self.current()["total"], 500)
+                self.assertEqual(self.current()["items"][0]["quantity"], 1)
+
+    def test_dessert_filter_conflict_is_not_a_city_failure(self):
+        self.a = self.fresh(city="Delhi", allergens=["peanut", "dairy"])
+        result = self.say("show me some sweets")
+        self.assertNotIn("choice_id", result)
+        self.assertNotIn("unavailable", result["reply"])
+        self.assertNotIn("reason", result)
+        self.assertFalse(self.current()["items"])
+        self.a = self.fresh(city="Delhi")
+        self.assertEqual(self.say("suggest two sweet dishes under 600")["choice_count"], 2)
+
+    def test_menu_sweet_search_excludes_savoury_restaurant_names(self):
+        for city in ("Mumbai", "Chennai", "Hyderabad", "Bengaluru", "Pune", "Delhi"):
+            result = self.client.get("/api/restaurants", params={"query":"sweet"},
+                                     headers=self.fresh(city=city)).json()
+            if city in ("Mumbai", "Chennai", "Hyderabad"):
+                self.assertEqual(result["unavailable_in"], city)
+                self.assertEqual(result["cuisine_cities"], ["Bengaluru", "Delhi", "Pune"])
+                self.assertFalse(result["restaurants"])
+            else:
+                self.assertTrue(result["restaurants"])
+                self.assertTrue(all(r["city"] == city and r["cuisine"] == "Desserts"
+                                    for r in result["restaurants"]))
+
     def test_model_does_not_drop_dish_or_servings(self):
         from backend.agent.planner import Plan
         self.a = self.fresh(city="Mumbai", diet="nonveg", budget=500)

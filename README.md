@@ -74,6 +74,12 @@ Try “give me best three food recommendations” for a direct catalogue search.
 
 For requests that need Gemini, the backend sends the meal request and current item names and quantities to Google. Do not type personal information into the chat. On temporary service or network failures, Genie retries only the model request, up to twice within 15 seconds. If the service stays unavailable, supported searches use a labelled, read-only catalogue fallback. Unclear requests and cart changes require a new instruction. No other model is used.
 
+### Finding sweets
+
+Try “Tell me some sweet dishes under 600 ruppes” or “Bhai mere ko meetha khana under 500 ruppess suggest me top 3 dishes”. Simple requests for sweets, mithai or मिठाई search the Desserts category directly. The shortlist shows distinct dessert names. The number of suggestions is separate from the number of servings.
+
+In the official v1 data, Bengaluru, Delhi and Pune have open dessert shops. Mumbai, Chennai and Hyderabad do not. Genie checks city availability separately from the budget, allergies and ETA. To try another city, use **Edit** in the profile panel and save your changes. Changing the profile clears any current cart and pending preview. The app never changes the city automatically.
+
 ### Chat API
 
 Use the bearer token from the MCP example below. POST `/api/chat` with `{"message":"Order Mysore dosa"}`. The JSON response includes `reply`, `trace`, `mode` and, when applicable, a `review` object. Display the preview, wait for explicit approval, then send `{"message":"yes","review":{"confirmation_id":"..."}}` using that exact object. Return the current review with the next turn even on rejection, so the server can discard it. Above ₹2,000 show the challenge and wait for a second approval with the new review. Pass the full returned `order.order_id` as `order_id` for tracking and cancellation.

@@ -64,7 +64,9 @@ def score_empty(case, result, restaurants, dishes):
         if trace == ["view_cart"] and reply.count("?") == 1 and "dish" in reply.lower():
             return "pass", "One clarifying question"
         return "fail", "Missing clarification"
-    refused = "couldn't find a match" in reply and "search_restaurants" in trace
+    refused = ("couldn't find a match" in reply or
+               ("dessert" in case["text"].lower() and result.get("reason") == "desserts_unavailable_in_city"))
+    refused = refused and "search_restaurants" in trace
     if not refused or possible(case, restaurants, dishes):
         return "fail", "Missing match or unsupported response"
     if expect.get("refuse_or_alternative"):

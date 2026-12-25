@@ -48,7 +48,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
 }
 async function search() {
   const params = new URLSearchParams(new FormData(byId("filters")));
-  const {restaurants} = await api("restaurants?" + params);
+  const {restaurants, unavailable_in, cuisine_cities} = await api("restaurants?" + params);
   const results = byId("results");
   results.replaceChildren();
   let count = 0;
@@ -63,6 +63,11 @@ async function search() {
     count++;
   }
   byId("count").textContent = count ? "Top matches (" + count + ")" : "No matches. Try a different filter.";
+  if (unavailable_in) {
+    byId("count").textContent = "No dessert shops available in " + unavailable_in + ".";
+    results.append(element("p", "To try desserts, use Edit to choose a test city with dessert shops (" +
+      cuisine_cities.join(", ") + ")."));
+  }
 }
 async function edit(dish_id, quantity, mode = "set") {
   render(await api("cart", {dish_id, quantity:quantity || 1, mode:quantity ? mode : "remove",

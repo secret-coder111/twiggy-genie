@@ -8,7 +8,7 @@ from ..models import Approval, Input
 from . import choices
 from .mcp_client import Rejected, connect
 from .planner import (NUMBER, Clarify, Plan, TemporarilyUnavailable, amount, constraints,
-                      generic_list, list_request, normalize, outage_search, plan_meal)
+                      dessert_browse, generic_list, list_request, normalize, outage_search, plan_meal)
 from .rules import BUDGET_CHANGE, discard_review, update_rules
 
 
@@ -40,7 +40,7 @@ def reply(text, **fields):
 def wording(text, english, hinglish, hindi):
     if re.search(r"[अ-ह]", text):
         return hindi
-    if re.search(r"\b(bhai|chahiye|mujhe|khana|hai|teekha|tikha|dikhao|batao|nahi|andar|shakahari|moongfali)\b", text):
+    if re.search(r"\b(bhai|chahiye|mujhe|khana|hai|teekha|tikha|dikhao|batao|nahi|andar|shakahari|moongfali|meetha|mitha|meethi|mithai)\b", text):
         return hinglish
     return english
 
@@ -120,12 +120,31 @@ async def choose(call, cart, plan, text, header):
                if (not previous or d["id"] != previous["id"])
                and (not remaining or plan.action == "search" or r["id"] == remaining[0]["restaurant_id"])]
     if not options:
+        if plan.cuisine.casefold() == "desserts" and result.get("unavailable_in"):
+            city = result["unavailable_in"]
+            cities = ", ".join(result["cuisine_cities"])
+            return reply(wording(text,
+                f"No desserts are available in {city} in this demo, regardless of budget. "
+                f"To see sweets, use Edit to choose a different test city ({cities}). "
+                f"Would you like other options in {city}?",
+                f"Demo mein {city} ke liye koi mithai ki dukaan available nahi hai. Budget badhane ki zaroorat nahi hai. "
+                f"Meetha dekhne ke liye Edit se test city badal sakte hain ({cities}). "
+                f"{city} mein kuch aur dikhaun?",
+                f"इस डेमो में {city} के लिए मिठाई की कोई दुकान उपलब्ध नहीं है। बजट बढ़ाने की ज़रूरत नहीं है। "
+                f"मिठाई देखने के लिए Edit से इनमें से कोई शहर चुनें ({cities})। "
+                f"क्या {city} में कुछ और दिखाऊँ?"), reason="desserts_unavailable_in_city")
         return reply(wording(text,
             "I couldn't find a match within your limits. I haven't added anything. Would you like to try a different dish?",
             "Aapki sharton ke hisaab se koi dish nahi mili. Koi aur dish try karein?",
             "आपकी शर्तों के हिसाब से कोई डिश नहीं मिली। कुछ और ढूँढूँ?"))
     options.sort(key=lambda pair: (-pair[1]["rating"], pair[1]["eta_minutes"], pair[1]["price"]))
     if plan.action == "search":
+        if plan.cuisine.casefold() == "desserts":
+            # Don't fill a shortlist with different sizes of the same sweet.
+            distinct = {}
+            for pair in options:
+                distinct.setdefault(pair[1]["name"].split(" (")[0], pair)
+            options = list(distinct.values())
         top = options[:limit]
         key = await run_in_threadpool(choices.remember, header, cart["revision"],
                                       [d["id"] for r, d in top], quantity)
@@ -195,7 +214,10 @@ async def turn(call, header, msg):
     if change_budget:
         return reply(f"Your limit for this order is ₹{cart['budget']}. What would you like to change?")
     source = None
-    if generic_list(text):
+    if dessert_browse(text):
+        plan = Plan(action="search", cuisine="Desserts")
+        source = "catalogue"
+    elif generic_list(text):
         # Ranking is deterministic and only needs the current user's MCP catalogue.
         plan = Plan(action="search")
         source = "catalogue"

@@ -2,7 +2,7 @@ import json
 import math
 
 from fastapi import HTTPException
-from .models import CENTRES, Dish, Filters, Menu, Results
+from .models import CENTRES, DESSERT_TERMS, Dish, Filters, Menu, Results
 
 
 def travel_minutes(profile, restaurant):
@@ -77,6 +77,9 @@ def get_menu(db, user, rid):
 
 def search(db, user, f: Filters):
     profile = user["profile"]
+    # A category search must not return savoury food from a shop named "Sweet ...".
+    if f.query.casefold() in DESSERT_TERMS and not f.cuisine:
+        f = f.model_copy(update={"cuisine": "Desserts", "query": ""})
     results = []
     rows = db.execute("""SELECT * FROM restaurants WHERE city=? AND is_open=1
                        AND rating>=? ORDER BY rating DESC,id""", profile["city"], f.min_rating)
@@ -105,4 +108,12 @@ def search(db, user, f: Filters):
         if options:
             menu.dishes = sorted(options, key=lambda d: (-d.rating, d.eta_minutes, d.price))[:3]
             results.append(menu)
+    if not results and f.cuisine:
+        # Check coverage separately from diet, price, ETA and restaurant filters.
+        # Only city names are shared, never another city's orderable menu.
+        cities = [r["city"] for r in db.execute(
+            "SELECT DISTINCT city FROM restaurants WHERE is_open=1 AND LOWER(cuisine)=? ORDER BY city",
+            f.cuisine.casefold())]
+        if cities and profile["city"] not in cities:
+            return Results(restaurants=[], unavailable_in=profile["city"], cuisine_cities=cities)
     return Results(restaurants=results)

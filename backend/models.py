@@ -7,6 +7,9 @@ CENTRES = {
     "Chennai": (13.0827, 80.2707), "Delhi": (28.6139, 77.209),
 }
 ALLERGENS = {"peanut", "tree_nut", "soy", "dairy", "gluten", "egg", "shellfish"}
+DESSERT_TERMS = {"dessert", "desserts", "sweet", "sweets", "sweet dish", "sweet dishes",
+                 "sweet food", "something sweet", "mithai", "mitha", "meetha", "meethi",
+                 "मीठा", "मीठी", "मिठाई", "मिठाइयाँ", "मिठाइयां"}
 ALIASES = {"peanuts": "peanut", "groundnuts": "peanut", "groundnut": "peanut",
            "moongfali": "peanut", "tree_nuts": "tree_nut", "eggs": "egg",
            "milk": "dairy", "soya": "soy"}
@@ -122,6 +125,8 @@ class Menu(BaseModel):
 
 class Results(BaseModel):
     restaurants: list[Menu]
+    unavailable_in: str | None = None
+    cuisine_cities: list[str] = Field(default_factory=list)
 
 
 class Line(Dish):

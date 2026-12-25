@@ -13,7 +13,7 @@ from pydantic import Field
 
 from .. import public
 from ..db import DATA
-from ..models import ALLERGENS, ALIASES, Diet, Input
+from ..models import ALLERGENS, ALIASES, DESSERT_TERMS, Diet, Input
 
 # Only the evaluation process sets this per-conversation sink. No prompts or keys.
 usage_log = ContextVar("usage_log", default=None)
@@ -76,8 +76,8 @@ def list_request(text):
     count = generic_list(text)
     if count:
         return count, 1
-    match = re.search(rf"\b(?:show|give|find|list|suggest|recommend)(?: me)? (?:the )?(?:(?:top|best) )?"
-                      rf"({NUMBER})(?: [a-z]+){{0,6}} (?:options?|choices?|suggestions?|recommendations?)\b", text)
+    match = re.search(rf"\b(?:(?:show|give|find|list|suggest|recommend|tell)(?: me)? (?:the )?(?:(?:top|best) )?|top |best )"
+                      rf"({NUMBER})(?: [a-z]+){{0,6}} (?:options?|choices?|suggestions?|recommendations?|dishes|desserts|sweets)\b", text)
     if not match:
         return None
     servings = re.search(rf"\bfor ({NUMBER})(?: people| persons| servings)?(?:$|[,.]| under | within )", text)
@@ -123,6 +123,33 @@ def meal_terms(text):
     text = _ALLERGY_PHRASE.sub(lambda m: "without " + ", without ".join(re.split(_JOIN, m[1])), text)
     text = re.sub(rf"({_INGREDIENT})\s+ke\s+bina\b", r"without \1", text)
     return text
+
+
+def dessert_browse(text):
+    """Only short, unambiguous dessert searches can skip the model.
+
+    Leave named dishes, serving counts, negations and other qualifiers to the planner.
+    The controller already parsed price constraints before calling this.
+    """
+    terms = meal_terms(text)
+    tokens = re.findall(_WORD, terms)
+    if not DESSERT_TERMS.intersection(tokens):
+        return False
+    if not set(tokens).intersection({"show", "suggest", "recommend", "tell", "give", "find",
+                                      "list", "top", "best", "options", "dishes", "sweets",
+                                      "desserts", "something", "kuch", "कुछ", "meetha", "mitha",
+                                      "mithai", "मीठा", "मिठाई"}) and terms not in DESSERT_TERMS:
+        return False
+    terms = re.sub(r"\b(?:under|within|below|budget|up to)\s*(?:₹|rs\.?|inr)?\s*\d+\b"
+                   r"(?:\s+rup{1,2}e{1,2}s{0,2}\b)?", "", terms)
+    terms = re.sub(r"\b\d+\s*(?:rupees |rupaye )?ke andar\b", "", terms)
+    if list_request(text):
+        terms = re.sub(rf"\b{NUMBER}\b", "", terms, count=1)
+    allowed = DESSERT_TERMS | set(
+        "show suggest recommend tell give find list top best some me the please food dish dishes "
+        "choices options recommendations something bhai mere ko mujhe kuch khana hai chahiye "
+        "मुझे कुछ खाना है चाहिए".split())
+    return set(re.findall(_WORD, terms)) <= allowed
 
 
 def constraints(text):
@@ -186,7 +213,7 @@ def local_plan(text):
     text = re.sub(r"\b(?:peanut|egg)(?:[ -]free| allergy| nahin?)\b", "", text)
     text = re.sub(r"\bbiryanis\b", "biryani", text)
     text = re.sub(r"\bdosas\b", "dosa", text)
-    text = re.sub(r"\bdessert\b", "desserts", text)
+    text = re.sub(_WORD, lambda m: "desserts" if m[0] in DESSERT_TERMS else m[0], text)
     cuisine = next((name for name in CUISINES if name in text), "")
     words = [w for w in re.findall(r"[a-z]+", text) if w in vocabulary]
     query = " ".join(dict.fromkeys(words))
@@ -201,7 +228,7 @@ def local_plan(text):
         elif mild:
             query = ""
     elif generic_list(text) or restaurant or query or cuisine or spicy or mild or re.search(r"\b(lunch|dinner|breakfast|jain|meal)\b", text):
-        action = "search" if re.search(r"\b(show|find|suggest|recommend|options|list|recommendations?|choices?|suggestions?|dishes|meals)\b", text) else "order"
+        action = "search" if re.search(r"\b(show|tell|find|suggest|recommend|options|list|recommendations?|choices?|suggestions?|dishes|meals)\b", text) else "order"
     else:
         action = "clarify"
     return Plan(action=action, query=query, restaurant=restaurant, cuisine=cuisine, quantity=amount(qty[1]) if qty else 1,
@@ -240,6 +267,7 @@ Use order for a request to get food, search for browsing, swap for replacing a c
 For an explicit order or a specific dish request prefer order, even when there are constraints.
 Use Healthy cuisine for a light meal and Desserts for a dessert request. Leave query empty
 when only a cuisine, diet, allergen, meal type or other filters are specified.
+Sweets, sweet dishes, mithai, meetha, मीठा and मिठाई mean Desserts. Preserve specific dish names.
 Use clarify if vague, unrelated, unsafe, contradictory, or constraints cannot be represented.
 query contains only target dish keywords. Put the exact restaurant name including its number in restaurant.
 Do not put preferences, old dish, quantity or filler in query. Leave it empty for broad matches.
@@ -323,6 +351,9 @@ def reconcile_plan(text, plan):
     if re.fullmatch(r"(?:a |some )?(?:veg(?:etarian)? |jain |light |spicy |healthy )*(?:breakfast|lunch|dinner|food|meals?|desserts?)",
                     plan.query.lower()):
         plan.query = ""
+    if plan.query.casefold() in DESSERT_TERMS and not plan.restaurant:
+        plan.query = ""
+        plan.cuisine = "Desserts"
     if re.search(r"\bdesserts?\b", terms) and not plan.cuisine:
         plan.cuisine = "Desserts"
     # Only add explicit catalogue words for simple positive requests. Don't turn
