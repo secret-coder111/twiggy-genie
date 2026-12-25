@@ -6,10 +6,11 @@ from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-from . import auth, catalogue, commerce, tools, tracking, web_session
+from . import auth, catalogue, commerce, public, tools, tracking, web_session
 from .agent.routes import router as chat_router
 from .db import counts, initialize, transaction
 from .models import Approval, CartEdit, Credentials, Filters, Profile, Signup
@@ -23,6 +24,9 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Twiggy Commerce", version="0.1.0", lifespan=lifespan)
+if public.HOST:
+    app.add_middleware(public.PublicLimits)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[public.HOST, "localhost", "127.0.0.1"])
 app.include_router(chat_router)
 app.include_router(web_session.router)
 app.include_router(tracking.router)

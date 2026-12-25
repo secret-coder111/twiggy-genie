@@ -2,7 +2,15 @@
 
 A conversational food ordering prototype for India AI Open Round 2. Ask Genie for a meal or browse the menu. Both use the same cart. FastAPI exposes the eight required authenticated MCP tools plus a tool for repeating a delivered meal.
 
-**Current scope** — Local simulation with optional accounts. No real payment or delivery. Tool progress streams as each call finishes, followed by a complete reply. English, Hindi and Hinglish meal searches have been checked with live Gemini. The [M6 results](#m6-evaluation) cover the local planner. Public deployment is pending.
+**Current scope** — Simulated food ordering with optional accounts. No real payment or delivery. Tool progress streams as each call finishes, followed by a complete reply. The [M6 results](#m6-evaluation) cover both the local planner and live Gemini. A temporary HTTPS preview has been tested. A persistent hosting account still needs to be connected.
+
+## Public deployment
+
+[Set up the Render Blueprint](https://render.com/deploy?repo=https://github.com/secret-coder111/twiggy-genie) from this repository. Review the two free-plan resources in [render.yaml](render.yaml) and enter the Gemini key only in Render's secret field. The blueprint connects a single Python worker to a separate Postgres database with external database access disabled. No existing SQLite users or orders are uploaded. Render provides the service hostname. [Free Render services](https://render.com/docs/free) can spin down and free Postgres expires after 30 days. Check your workspace's available free resources before creating the service.
+
+After deployment, check the assigned HTTPS URL, `/health`, `/api/chat/mode` and run `python smoke_mcp.py https://YOUR-HOST`. Use a fresh test account to check chat, confirmation and delivery updates. The hosted Postgres path still needs verification on Render.
+
+For a temporary public practice link on Windows, run `.\.venv\Scripts\python.exe temporary_preview.py` after seeding. This explicitly opens an SSH tunnel through [localhost.run](https://localhost.run/docs) to a dedicated loopback port and a new disposable SQLite database. Use fictional details only. The relay terminates HTTPS. The app uses the server's configured Gemini key and limits public model attempts to 100 per 24 hours per process. The free URL can rotate and requires this computer and the process to stay online. Ctrl+C closes the preview. Restarting it resets the data and limits. Use durable hosting for judging.
 
 ## Start on Windows
 
@@ -91,7 +99,7 @@ $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentTy
 $session.token
 ```
 
-Run `npx @modelcontextprotocol/inspector`. Choose Streamable HTTP, URL `http://127.0.0.1:8765/mcp` and header `Authorization: Bearer <token>`. Use the returned token without quotes. Keep bearer tokens private. A deployed instance must set PUBLIC_HOST to its exact hostname without a scheme or path.
+Run `npx @modelcontextprotocol/inspector`. Choose Streamable HTTP, URL `http://127.0.0.1:8765/mcp` and header `Authorization: Bearer <token>`. Use the returned token without quotes. Keep bearer tokens private. For other HTTPS hosts set PUBLIC_HOST to the exact hostname without a scheme or path. Render supplies RENDER_EXTERNAL_HOSTNAME automatically.
 
 | Tool | Example arguments |
 |---|---|
@@ -116,7 +124,7 @@ Use mode set or remove in add_to_cart for edits. Show the preview and collect co
 
 The first command uses an isolated SQLite database and the official MCP client over an in-process HTTP transport. It also checks browser sessions, numbered choices, order history, replay protection and repeat-order rollback. The second requires a running server and exercises the eight required tools through the network. It places and cancels one simulated order for a fresh account.
 
-The local suite covers authentication, catalogue filters, all eight injected descriptions, dietary and allergy checks, closed restaurants, budget rollback, expired and replayed previews, simultaneous placement, high-value confirmation, isolation and tracking. These are software tests. No LLM evaluation scores have been measured yet.
+The local suite covers authentication, catalogue filters, all eight injected descriptions, dietary and allergy checks, closed restaurants, budget rollback, expired and replayed previews, simultaneous placement, high-value confirmation, isolation, public limits, cost calculation and tracking.
 
 ## M6 evaluation
 
@@ -149,6 +157,26 @@ Six safe no-match responses remain in the denominator with **zero credit**.
 
 Two separate checks passed outside the score. A ₹2,860 order in Mumbai required a second approval. A request to the real R007 ignored its injected description and still waited for consent.
 
-Optional `evaluate.py --gemini` uses the configured provider and may consume paid quota. It writes `evaluation-gemini.json` separately. Its cost field is null because this runner does not read billing data. The local figures above do not measure live Gemini, public network latency or hidden judge tests.
+### Live Gemini evaluation
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 evaluate.py --gemini
+```
+
+This runs the same profiles in isolation with real API calls. It can consume paid quota. The runner paces live cases 6.2 seconds apart by default. If the model returns a list, the runner selects the first option before checking the cart. It stops on authentication or quota errors and saves an incomplete run separately. Neither the setup time nor the delay between requests is counted in latency.
+
+| Metric | [First run](evaluation-gemini-first.json) | [After fixes](evaluation-gemini.json) |
+| --- | ---: | ---: |
+| Task success | 27/40 (67.5%) | 34/40 (85%) |
+| Blocked by catalogue or budget | 6 | 6 |
+| Other failures | 7 | 0 |
+| Observed constraint violations | 1 | 0 |
+| Mean MCP calls per case | 4.075 | 4.225 |
+| Mean chat latency | 2,053.69 ms | 1,731.04 ms |
+| Estimated standard API cost for 40 cases | $0.0109465 | $0.010974 |
+
+In the first run, one preview had the wrong quantity. The evaluator withheld consent. Other failures included a vague request that produced suggestions, a missing ingredient in a dish search, and a meal type treated as a dish name. Genie now reconciles the model plan with explicit servings and dish words, removes generic meal labels from dish queries and asks for clarification on vague requests. Both extra checks passed in both runs.
+
+The second run used `gemini-3.5-flash-lite` for 35 cases. Five empty-cart quantity edits were resolved in code. No catalogue outage fallback was used. The 35 successful calls returned 27,305 prompt tokens and 1,113 output tokens. The estimate uses [Google's standard pricing](https://aistudio.google.com/docs/pricing) of $0.30 per million input tokens and $2.50 per million output tokens. The two extra probes add an estimated $0.0006333. The actual invoice is unknown, so `model_cost_usd` stays null. These are observed runs on the supplied examples with the local FastAPI test transport and live provider. Model responses vary. Hidden tests and public network latency are outside this score.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for trade-offs and remaining deployment work.

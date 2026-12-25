@@ -6,11 +6,20 @@ from pathlib import Path
 
 from backend.db import DATA
 from eval_checks import score_cart, score_empty
-from evaluate import summarize
+from evaluate import provider_totals, summarize
 from verify_dataset import read_v1
 
 
 class TestScoring(unittest.TestCase):
+    def test_gemini_cost_excludes_retries_and_counts_cached_tokens(self):
+        usage = dict(http=200, model="gemini-3.5-flash-lite", prompt=1000,
+                     cached=500, output=80, thinking=20)
+        totals = provider_totals([dict(gemini=[{"http":503}, usage], fallback=False),
+                                  dict(gemini=[], fallback=False)])
+        self.assertEqual(totals["requests"], 2)
+        self.assertEqual(totals["cases_with_response"], 1)
+        self.assertAlmostEqual(totals["estimated_standard_usd"], 0.000415)
+
     @classmethod
     def setUpClass(cls):
         data = {name: json.loads(raw) for name, raw in read_v1(DATA).items()}

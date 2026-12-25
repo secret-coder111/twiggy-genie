@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements-postgres.txt
+    startCommand: python seed.py twiggy_genie_v1 && uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_DAILY_LIMIT
+        value: "100"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: twiggy-genie-db
+          property: connectionString
+
+databases:
+  - name: twiggy-genie-db
+    plan: free
+    region: singapore
+    ipAllowList: []

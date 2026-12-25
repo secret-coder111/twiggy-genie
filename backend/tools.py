@@ -1,5 +1,4 @@
 """Streamable HTTP adapter. No global or client-supplied user ID."""
-import os
 from typing import Literal
 
 from fastapi import HTTPException
@@ -10,15 +9,15 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import auth, catalogue, commerce
+from . import auth, catalogue, commerce, public
 from .db import transaction
 from .models import Approval, Cart, CartEdit, Challenge, Diet, Filters, Menu, Order, Preview, Results
 
 hosts = ["localhost:*", "127.0.0.1:*", "localhost", "127.0.0.1"]
 origins = ["http://localhost:*", "http://127.0.0.1:*"]
-if os.getenv("PUBLIC_HOST"):
-    hosts.append(os.environ["PUBLIC_HOST"])
-    origins.append("https://" + os.environ["PUBLIC_HOST"])
+if public.HOST:
+    hosts.append(public.HOST)
+    origins.append("https://" + public.HOST)
 
 server = FastMCP("Twiggy", stateless_http=True, json_response=True,
                  transport_security=TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins))

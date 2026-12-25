@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from . import auth
+from . import auth, public
 from .db import transaction
 from .models import Credentials, Signup
 
@@ -38,7 +38,7 @@ def browser_request(request: Request, response: Response):
 
 def set_session(request, response, token, email):
     response.set_cookie(COOKIE, token, max_age=86400, path="/api", httponly=True,
-                        samesite="strict", secure=request.url.scheme == "https")
+                        samesite="strict", secure=bool(public.HOST) or request.url.scheme == "https")
     return {"session": marker(token), "email": email.casefold()}
 
 

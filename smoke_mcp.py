@@ -11,7 +11,11 @@ TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
 
 
 async def run(url, transport=None):
-    async with httpx.AsyncClient(base_url=url, transport=transport, timeout=20, trust_env=False) as client:
+    # Temporary HTTPS relays can drop idle connections. Use fresh connections
+    # instead of retrying a tool call that might already have changed the cart.
+    limits = httpx.Limits(max_keepalive_connections=0) if url.startswith("https://") else httpx.Limits()
+    async with httpx.AsyncClient(base_url=url, transport=transport, timeout=30, limits=limits,
+                                 trust_env=False) as client:
         assert (await client.post("/mcp")).status_code == 401
         profile = dict(diet="veg", city="Bengaluru", allergens=["peanut"], budget=500)
         token = (await client.post("/api/eval/token", json=profile)).raise_for_status().json()["token"]

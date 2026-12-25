@@ -75,6 +75,8 @@ Each connection starts with the current status. Changes flow into the chat and t
 
 `evaluate.py` runs the application lifespan and authenticated HTTP routes with FastAPI TestClient. It overrides database settings before importing the app, uses a temporary SQLite database and disables paid calls by default. `eval_checks.py` reads the original catalogue independently of production search. A blocked case earns zero credit and requires a no-match response plus a catalogue check. Two extra requests exercise high-value consent and an actual injected listing outside the score. The report omits bearer tokens, approval IDs and order IDs.
 
-## Before public deployment
+## Public demo
 
-Test the PostgreSQL path and migrations on a separate database. Use HTTPS, configure PUBLIC_HOST, add rate limits to account creation, login and paid model calls, expire evaluation data and test the public endpoint with Inspector.
+When PUBLIC_HOST or RENDER_EXTERNAL_HOSTNAME is set, the app checks hostnames, uses Secure browser cookies, limits request bodies to 64 KiB and applies shared rolling limits to sessions, account operations and chat. Model attempts including retries have a separate daily cap. Limits reset on process restart and are designed for a single demo worker. The temporary preview has a dedicated SQLite database, a pinned SSH host key and an automatically assigned domain. The HTTPS relay can see traffic, so use fictional practice details.
+
+The public SDK smoke test uses a new connection for each HTTPS request because the temporary relay dropped reused connections. The test never retries a mutation. The Render blueprint points at a dedicated Postgres database. Verify it on the chosen host, test the public endpoint with Inspector and add retained-data cleanup before long-term use.

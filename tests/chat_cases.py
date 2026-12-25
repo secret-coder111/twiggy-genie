@@ -9,6 +9,35 @@ from backend.db import transaction
 
 
 class ChatCases:
+    def test_model_does_not_drop_dish_or_servings(self):
+        from backend.agent.planner import Plan
+        self.a = self.fresh(city="Mumbai", diet="nonveg", budget=500)
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch(
+                "backend.agent.planner.gemini_plan", return_value=Plan(action="order", query="biryani")):
+            self.assertIn("review", self.say("chicken biryani for two"))
+        item = self.current()["items"][0]
+        self.assertEqual(item["quantity"], 2)
+        self.assertIn("Chicken Biryani", item["name"])
+        self.a = self.fresh(diet="nonveg", allergens=["egg"])
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch(
+                "backend.agent.planner.gemini_plan", return_value=Plan(action="order", query="fried rice")):
+            self.assertNotIn("review", self.say("egg fried rice please"))
+        self.assertFalse(self.current()["items"])
+
+    def test_vague_and_meal_type_model_queries(self):
+        from backend.agent.planner import Plan
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch(
+                "backend.agent.planner.gemini_plan", return_value=Plan(action="search")):
+            result = self.say("something nice")
+            self.assertNotIn("choice_id", result)
+            self.assertEqual(result["reply"].count("?"), 1)
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch(
+                "backend.agent.planner.gemini_plan", return_value=Plan(action="order", query="dinner")):
+            self.assertIn("review", self.say("a vegetarian dinner without dairy under 350"))
+        cart = self.current()
+        self.assertNotIn("dairy", cart["items"][0]["allergens"])
+        self.assertLess(cart["total"], 350)
+
     def test_zero_spice_dishes_in_search_and_chat(self):
         result = self.client.get("/api/restaurants?dish_query=fruit+custard&max_spice=0",
                                  headers=self.a).json()
