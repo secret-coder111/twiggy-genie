@@ -2,13 +2,36 @@
 
 A conversational food ordering prototype for India AI Open Round 2. Ask Genie for a meal or browse the menu. Both use the same cart. FastAPI exposes the eight required authenticated MCP tools plus a tool for repeating a delivered meal.
 
-**Current scope** — Simulated food ordering with optional accounts. No real payment or delivery. Tool progress streams as each call finishes, followed by a complete reply. The [M6 results](#m6-evaluation) cover both the local planner and live Gemini. A temporary HTTPS preview has been tested. A persistent hosting account still needs to be connected.
+**[Open Twiggy Genie](https://twiggy-genie-i4q7.onrender.com)** · [Health](https://twiggy-genie-i4q7.onrender.com/health) · [API docs](https://twiggy-genie-i4q7.onrender.com/docs) · [M6 results](#m6-evaluation)
+
+Orders and delivery are simulated. Use fictional details. The free web service can take about a minute to wake up. The public Streamable HTTP endpoint is `https://twiggy-genie-i4q7.onrender.com/mcp`. [Get a fresh bearer token](#mcp-client-test) for each test user.
+
+### Two-minute demo
+
+1. Open the app in a private browser window. Keep the default Bengaluru vegetarian profile with peanuts excluded.
+2. Ask **Order a spicy Mysore dosa under ₹300 in 30 minutes**. Watch the tool calls and check the ₹272 preview. If offered choices, select the Mysore Masala Dosa. **My orders** should still be empty.
+3. Send **yes** to place the simulated order. Watch it progress to **DELIVERED** in about 90 seconds. The simulator runs faster than the menu ETA.
+4. Ask **order my usual**. Check that Genie requests fresh approval. Say **no** to stop.
+
+### Code walkthrough
+
+| Question | Where to look | What to demonstrate |
+| --- | --- | --- |
+| How does Genie decide when to ask a question? | [Controller](backend/agent/controller.py) and [planner](backend/agent/planner.py) | Compare a vague meal request with the specific dosa order. Genie can ask for a preference, show a shortlist or prepare a preview. |
+| Why does the server control confirmation? | [Commerce](backend/commerce.py) and [checkout protocol](ARCHITECTURE.md#confirmation-and-concurrency) | A preview belongs to a user and cart revision. It expires in five minutes. Changing the cart invalidates it. Totals above ₹2,000 need another approval. |
+| What changed after evaluation? | [Gemini results](#live-gemini-evaluation) | The first run included an incorrect serving count. The evaluator withheld approval. Genie now checks explicit quantities against the model plan. Explain the six remaining catalogue or budget blocks. |
 
 ## Public deployment
 
 [Set up the Render Blueprint](https://render.com/deploy?repo=https://github.com/secret-coder111/twiggy-genie) from this repository. Review the two free-plan resources in [render.yaml](render.yaml) and enter the Gemini key only in Render's secret field. The blueprint connects a single Python worker to a separate Postgres database with external database access disabled. No existing SQLite users or orders are uploaded. Render provides the service hostname. [Free Render services](https://render.com/docs/free) can spin down and free Postgres expires after 30 days. Check your workspace's available free resources before creating the service.
 
-After deployment, check the assigned HTTPS URL, `/health`, `/api/chat/mode` and run `python smoke_mcp.py https://YOUR-HOST`. Use a fresh test account to check chat, confirmation and delivery updates. The hosted Postgres path still needs verification on Render.
+To verify a deployment after installing the dependencies, use the commands below. The first test places and cancels a simulated order via the MCP Python SDK. The second checks dessert coverage, uses Gemini quota for a meal request, verifies consent and waits for a simulated delivery. Both create fresh evaluation users and leave their test orders in the database.
+
+```powershell
+$base = "https://twiggy-genie-i4q7.onrender.com"
+.\.venv\Scripts\python.exe -X utf8 smoke_mcp.py $base
+.\.venv\Scripts\python.exe -X utf8 -u smoke_deployment.py $base
+```
 
 For a temporary public practice link on Windows, run `.\.venv\Scripts\python.exe temporary_preview.py` after seeding. This explicitly opens an SSH tunnel through [localhost.run](https://localhost.run/docs) to a dedicated loopback port and a new disposable SQLite database. Use fictional details only. The relay terminates HTTPS. The app uses the server's configured Gemini key and limits public model attempts to 100 per 24 hours per process. The free URL can rotate and requires this computer and the process to stay online. Ctrl+C closes the preview. Restarting it resets the data and limits. Use durable hosting for judging.
 
@@ -31,7 +54,7 @@ The seed script uses the extracted `twiggy_genie_v1/` folder when present. Other
 
 Run `.\.venv\Scripts\python.exe verify_dataset.py` to check the v1 fingerprints and every retained SQLite catalogue field. When the extracted folder is present, it also compares both CSVs and all three JSON files. The app drops restaurant descriptions at import to keep injected instructions out of search results. The source contains 430 dishes with spice level 0, so **Any** includes 0 through 5.
 
-SQLite is the default. To try PostgreSQL use a fresh dedicated database, install `requirements-postgres.txt` and export DATABASE_URL in the shell before seeding and starting. The PostgreSQL adapter has not yet been integration tested. Keep credentials outside source control.
+SQLite is the local default. The live Render service uses PostgreSQL. To run with PostgreSQL locally, use a fresh dedicated database, install `requirements-postgres.txt` and export DATABASE_URL in the shell before seeding and starting. Keep credentials outside source control.
 
 ## Try Genie
 
@@ -96,16 +119,16 @@ Open [interactive API docs](http://127.0.0.1:8765/docs) for normal signup, login
 
 ## MCP client test
 
-Get a fresh evaluation account with PowerShell.
+Get a fresh evaluation account with PowerShell. For local testing, replace the base URL with `http://127.0.0.1:8765`. Tokens only work on the service that issued them.
 
 ```powershell
-$base = "http://127.0.0.1:8765"
+$base = "https://twiggy-genie-i4q7.onrender.com"
 $profile = '{"city":"Bengaluru","diet":"veg","allergens":["peanut"],"budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType "application/json" -Body $profile
 $session.token
 ```
 
-Run `npx @modelcontextprotocol/inspector`. Choose Streamable HTTP, URL `http://127.0.0.1:8765/mcp` and header `Authorization: Bearer <token>`. Use the returned token without quotes. Keep bearer tokens private. For other HTTPS hosts set PUBLIC_HOST to the exact hostname without a scheme or path. Render supplies RENDER_EXTERNAL_HOSTNAME automatically.
+Run `npx @modelcontextprotocol/inspector`. Choose Streamable HTTP, URL `https://twiggy-genie-i4q7.onrender.com/mcp` (locally `http://127.0.0.1:8765/mcp`) and header `Authorization: Bearer <token>`. Use the returned token without quotes. Keep bearer tokens private. For other HTTPS hosts set PUBLIC_HOST to the exact hostname without a scheme or path. Render supplies RENDER_EXTERNAL_HOSTNAME automatically.
 
 | Tool | Example arguments |
 |---|---|
@@ -185,4 +208,4 @@ In the first run, one preview had the wrong quantity. The evaluator withheld con
 
 The second run used `gemini-3.5-flash-lite` for 35 cases. Five empty-cart quantity edits were resolved in code. No catalogue outage fallback was used. The 35 successful calls returned 27,305 prompt tokens and 1,113 output tokens. The estimate uses [Google's standard pricing](https://aistudio.google.com/docs/pricing) of $0.30 per million input tokens and $2.50 per million output tokens. The two extra probes add an estimated $0.0006333. The actual invoice is unknown, so `model_cost_usd` stays null. These are observed runs on the supplied examples with the local FastAPI test transport and live provider. Model responses vary. Hidden tests and public network latency are outside this score.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for trade-offs and remaining deployment work.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for design trade-offs, deployment checks and limits.
