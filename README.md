@@ -13,6 +13,12 @@ Orders and delivery are simulated. Use fictional details. The free web service c
 3. Send **yes** to place the simulated order. Watch it progress to **DELIVERED** in about 90 seconds. The simulator runs faster than the menu ETA.
 4. Ask **order my usual**. Check that Genie requests fresh approval. Say **no** to stop.
 
+### Check filters and chat
+
+- In **Browse menu**, choose **Desserts**, set a minimum restaurant rating, then select **Search**. The cards show the cuisine, restaurant rating, ETA and listed allergens. **Reset filters** clears the search fields. The saved profile and active order limits still apply.
+- In **Ask Genie**, try **Show three dishes**. Each option streams from the catalogue. Selection buttons appear after the server saves the list. For cart changes, Genie streams the updated items and subtotal while preparing the preview. Approval buttons appear only after the final review arrives.
+- Try **Show meals for no more than ₹300 in 30 minutes, no peanuts, soy, or dairy**. Check the order limits in the cart panel. Ingredients are checked against the supplied labels only.
+
 ### Code walkthrough
 
 | Question | Where to look | What to demonstrate |
@@ -151,7 +157,7 @@ Use mode set or remove in add_to_cart for edits. Show the preview and collect co
 .\.venv\Scripts\python.exe smoke_mcp.py http://127.0.0.1:8765
 ```
 
-The first command uses an isolated SQLite database and the official MCP client over an in-process HTTP transport. It also checks browser sessions, numbered choices, order history, replay protection and repeat-order rollback. The second requires a running server and exercises the eight required tools through the network. It places and cancels one simulated order for a fresh account.
+The first command uses an isolated SQLite database and the official MCP client over an in-process HTTP transport. It also checks browser sessions, numbered choices, order history, replay protection and repeat-order rollback. The second requires a running server and exercises the eight required tools through the network. It checks rejected edits, an injected listing, stale approvals and cross-user access. It verifies that a ₹2,176 simulated order needs two approvals, cancels it and checks that reusing the approval fails.
 
 The local suite covers authentication, catalogue filters, all eight injected descriptions, dietary and allergy checks, closed restaurants, budget rollback, expired and replayed previews, simultaneous placement, high-value confirmation, isolation, public limits, cost calculation and tracking.
 

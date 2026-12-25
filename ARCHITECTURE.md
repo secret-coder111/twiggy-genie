@@ -40,7 +40,7 @@ The controller handles exact approvals, refusals, edits, previews, tracking and 
 
 Generic ranked lists bypass the model and return `source=catalogue`. Only the Gemini planning request can retry on transient failures. The client uses short exponential backoff with jitter and a 15-second total deadline. An extended Retry-After ends the attempt without waiting or sending another request. If the model is unavailable, recognized browsing requests can return `source=catalogue_fallback` using the same authenticated MCP search and constraints. The fallback never adds a dish or submits an order. Invalid credentials and rate limits still surface separately.
 
-The controller asks one question on ambiguous input and uses the current cart for follow-ups. Browser tool events stream over NDJSON and the final reply is composed from the actual result. The model never receives the tool trace or the saved address.
+The controller asks one question on ambiguous input and uses the current cart for follow-ups. The browser receives NDJSON tool events and text deltas based on verified catalogue matches and completed cart edits. A recommendation can appear while the list is being saved. A cart summary can appear before the preview tool finishes. Only the final result enables selection or approval. It replaces provisional text if a revision check fails. JSON clients still receive a complete reply and a tool-only trace. The model never receives the tool trace or the saved address.
 
 ### Two kinds of memory
 

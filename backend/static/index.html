@@ -54,12 +54,25 @@
       <section id="catalogue" hidden>
       <form id="filters">
         <label>Search<input name="query" placeholder="Dish or restaurant" maxlength="100"></label>
-        <label>Max ₹ per dish<input name="max_price" type="number" min="1" value="299" required></label>
-        <label>ETA in minutes<input name="max_eta" type="number" min="1" value="30" required></label>
-        <label>Spice<select name="min_spice"><option value="4">Hot 4+</option><option value="3">Medium 3+</option><option value="0">Any</option></select></label>
-        <button>Search</button>
+        <label>Cuisine<select name="cuisine">
+          <option value="">All cuisines</option>
+          <option>Biryani</option><option>Chinese</option><option>Desserts</option><option>Healthy</option>
+          <option>North Indian</option><option>Seafood</option><option>South Indian</option><option>Street Food</option>
+        </select></label>
+        <label>Diet<select name="diet">
+          <option value="">My profile</option><option value="veg">Vegetarian</option>
+          <option value="jain">Jain</option><option value="eggetarian">Eggetarian</option>
+        </select></label>
+        <label>Restaurant rating<select name="min_rating">
+          <option value="0">Any rating</option><option value="3.5">★ 3.5+</option>
+          <option value="4">★ 4.0+</option><option value="4.5">★ 4.5+</option>
+        </select></label>
+        <label>Max ₹ per dish<input name="max_price" type="number" min="1" placeholder="My budget"></label>
+        <label>Max ETA (min)<input name="max_eta" type="number" min="1" placeholder="Any"></label>
+        <label>Spice<select name="min_spice"><option value="0">Any</option><option value="3">Medium 3+</option><option value="4">Hot 4+</option></select></label>
+        <div class="filter-actions"><button type="button" id="clearFilters" class="plain">Reset filters</button><button>Search</button></div>
       </form>
-      <h2 id="count">Finding dishes…</h2>
+      <h2 id="count" aria-live="polite">Finding dishes…</h2>
       <div id="results"></div>
       </section>
       <section id="history" hidden>

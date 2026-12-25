@@ -110,7 +110,7 @@ _TERMS = {
 _WORD = r"[\w\u0900-\u0963]+"
 _INGREDIENT = rf"(?:tree[ _-]nuts?|{_WORD})"
 _KNOWN = "|".join(re.escape(s).replace("_", "[ _-]") for s in sorted(ALLERGENS | ALIASES.keys()))
-_JOIN = r"\s*(?:,|\band\b|\bor\b)\s*"
+_JOIN = r"\s*(?:,\s*(?:(?:and|or)\b)?|[&/]|\band\b|\bor\b)\s*"
 _ALLERGY_PHRASE = re.compile(rf"((?:\b(?:{_KNOWN}){_JOIN})*{_INGREDIENT})\s+(?:se|ki)\s+allergy\b")
 
 
@@ -155,6 +155,8 @@ def dessert_browse(text):
 def constraints(text):
     """Independently enforce common explicit restrictions, even with a model enabled."""
     text = meal_terms(text)
+    text = re.sub(r"\bno more than\s+(?=(?:₹|rs\.?|inr)?\s*\d)", "at most ", text)
+    text = re.sub(r"\ballerg(?:y|ies) to\b", "allergic to", text)
     diet = None
     if re.search(r"\bjain\b", text):
         diet = "jain"
@@ -162,27 +164,26 @@ def constraints(text):
         diet = "veg"
     elif "eggetarian" in text:
         diet = "eggetarian"
-    excluded = set()
-    # The supplied labels cannot verify arbitrary ingredient exclusions.
-    exclusions = re.findall(rf"\b(?:allergic to|avoid|no|without|exclude|free of)\s+(?:any\s+)?"
-                            rf"({_INGREDIENT})", text)
-    exclusions += re.findall(rf"({_INGREDIENT})(?:[ -]free| allergy| nahin?)\b", text)
-    for raw_name in exclusions:
-        name = re.sub("[ -]", "_", raw_name)
-        if ALIASES.get(name, name) not in ALLERGENS:
-            raise Clarify("I can't check that exclusion against the catalogue labels. Can you clarify the restriction?")
-        excluded.add(ALIASES.get(name, name))
-    # Extend an explicit exclusion over lists such as "no peanuts, dairy or soy".
-    for match in re.finditer(r"\b(?:no|avoid|without|allergic to|exclude|free of)\s+(.+)", text):
-        for part in re.split(r"\s*(?:,|/|\band\b|\bor\b)\s*", match[1]):
-            word = re.match(r"(tree[ _-]nuts?|\w+)", part)
+    exclusions = re.findall(rf"({_INGREDIENT})(?:[ -]free| allergy| nahin?)\b", text)
+    # A new clause such as "I am vegetarian" ends the list. A bare second
+    # ingredient like "sesame" still needs the same label check as the first.
+    for match in re.finditer(r"\b(?:no|avoid|without|allergic to|exclude|free of)\s+(?:any\s+)?", text):
+        for index, part in enumerate(re.split(_JOIN, text[match.end():])):
+            word = re.match(rf"({_INGREDIENT})", part)
             if not word:
                 break
             name = re.sub("[ -]", "_", word[1])
-            key = ALIASES.get(name, name)
-            if key not in ALLERGENS:
+            tail = part[word.end():].strip()
+            if index and ALIASES.get(name, name) not in ALLERGENS and (
+                    tail not in ("", "please") or name in {"please", "veg", "vegetarian", "jain", "spicy", "mild"}):
                 break
-            excluded.add(key)
+            exclusions.append(name)
+            if tail:
+                break
+    excluded = {re.sub("[ -]", "_", name) for name in exclusions}
+    excluded = {ALIASES.get(name, name) for name in excluded}
+    if excluded - ALLERGENS:
+        raise Clarify("I can't check that exclusion against the catalogue labels. Can you clarify the restriction?")
     raw = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     eta = re.search(r"\b(\d+)\s*(?:minutes?|mins?)\b", raw)
     raw = re.sub(r"₹?\s*\b(\d+)\s*(?:rupees|rupaye|rupay)?\s+(se kam|ke andar|tak)\b",

@@ -78,7 +78,9 @@ def get_menu(db, user, rid):
 def search(db, user, f: Filters):
     profile = user["profile"]
     # A category search must not return savoury food from a shop named "Sweet ...".
-    if f.query.casefold() in DESSERT_TERMS and not f.cuisine:
+    if f.query.casefold() in DESSERT_TERMS:
+        if f.cuisine and f.cuisine.casefold() != "desserts":
+            return Results(restaurants=[])
         f = f.model_copy(update={"cuisine": "Desserts", "query": ""})
     results = []
     rows = db.execute("""SELECT * FROM restaurants WHERE city=? AND is_open=1

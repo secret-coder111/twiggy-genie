@@ -18,10 +18,7 @@ function displayProfile() {
     "Exclude " + allergens.map(a => a.replace("_"," ")).join(", ") : "No saved exclusions";
   byId("quickMeal").textContent = city === "Bengaluru" && diet === "veg" && budget >= 300 ?
     "Order a spicy Mysore dosa under ₹300 in 30 minutes" : "Show me something spicy";
-  const filters = byId("filters").elements;
-  filters.max_price.value = budget;
-  filters.max_eta.value = 90;
-  filters.min_spice.value = "0";
+  byId("filters").reset();
 }
 
 function openForm(mode) {

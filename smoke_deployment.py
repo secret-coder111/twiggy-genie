@@ -49,6 +49,9 @@ def verify(client):
     assert answer["type"] == "result" and answer["mode"] == "gemini"
     assert not answer.get("error") and not answer.get("source"), "Gemini unavailable or fallback used"
     assert any(e.get("name") == "search_restaurants" for e in events[:-1])
+    parts = [e["text"] for e in events[:-1] if e["type"] == "delta"]
+    assert parts and answer["reply"].startswith("".join(parts)), "Missing or inconsistent streamed reply"
+    assert "confirmation_id" not in json.dumps(events[:-1])
     if answer.get("choice_id"):
         answer = chat(user, "option 1", choice_id=answer["choice_id"])
     cart = get("/api/cart", user)

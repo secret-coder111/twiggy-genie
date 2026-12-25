@@ -113,7 +113,11 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green);f
 #profileForm input:focus,#profileForm select:focus,#message:focus-visible{outline:2px solid #41816b}
 @media(max-width:1080px) and (min-width:901px){.welcome{background-size:25%;background-position:right 15%}.welcome h1{font-size:5.3vw}}
 #review button{background:var(--orange)}
-@media(max-width:1100px){#filters{grid-template-columns:1fr 1fr}#filters label:first-child{grid-column:1/-1}}
+#filters{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 12px}
+#filters label:first-child{grid-column:span 2}
+.filter-actions{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:20px}
+#filters :focus-visible{outline:2px solid #41816b;outline-offset:2px}
+@media(max-width:1100px){#filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.layout{grid-template-columns:1fr;padding:10px 0 30px;gap:18px}aside{position:static}.dish{flex-wrap:wrap}}
 @media(max-width:570px){
   nav{height:62px;gap:6px}nav strong{font-size:19px}.links{gap:9px}.links button{font-size:12px;padding:9px}

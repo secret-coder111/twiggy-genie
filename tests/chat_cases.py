@@ -217,7 +217,8 @@ class ChatCases:
                 self.a = self.fresh(allergens=[])
                 self.say(phrase)
                 self.assertEqual(self.current()["rules"]["allergens"], expected)
-        for text in ["Order dosa, sesame se allergy hai", "डोसा चाहिए, तिल से एलर्जी है"]:
+        for text in ["Order dosa, sesame se allergy hai", "डोसा चाहिए, तिल से एलर्जी है",
+                     "Order dosa without peanuts and sesame", "Order dosa, no dairy, soy, or sesame please"]:
             self.a = self.fresh(allergens=[])
             result = self.say(text)
             self.assertIn("clarify", result["reply"])
@@ -251,12 +252,60 @@ class ChatCases:
                              headers={**self.a, "Accept":"application/x-ndjson"})
         self.assertIn("application/x-ndjson", r.headers["content-type"])
         events = [json.loads(s) for s in r.iter_lines()]
-        self.assertEqual([e["name"] for e in events[:-1]],
+        self.assertEqual([e["name"] for e in events if e["type"] == "tool"],
                          ["view_cart", "search_restaurants", "get_menu", "add_to_cart", "preview_order"])
+        self.assertEqual(events[-3]["type"], "delta")
+        self.assertIn("₹272", events[-3]["text"])
+        self.assertTrue(events[-1]["reply"].startswith(events[-3]["text"]))
         self.assertEqual(events[-1]["type"], "result")
         self.assertIn("review", events[-1])
         self.assertNotIn("confirmation_id", json.dumps(events[:-1]))
         self.assertNotIn(self.a["Authorization"], r.text)
+
+    def test_recommendations_stream_without_early_actions(self):
+        r = self.client.post("/api/chat", json={"message":"show three dishes"},
+                             headers={**self.a, "Accept":"application/x-ndjson"})
+        events = [json.loads(line) for line in r.iter_lines()]
+        lines = [e["text"] for e in events if e["type"] == "delta"]
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(events[-1]["reply"].startswith("".join(lines)))
+        self.assertEqual(events[-1]["choice_count"], 3)
+        self.assertNotIn("choice_id", json.dumps(events[:-1]))
+        self.assertFalse(self.current()["items"])
+
+    def test_explicit_lists_and_caps_override_incomplete_plan(self):
+        from backend.agent.planner import Plan
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch(
+                "backend.agent.planner.gemini_plan", return_value=Plan(action="search")):
+            for request in ("no peanuts, soy, or dairy", "without any dairy & peanuts / soy",
+                            "I have an allergy to peanuts and soy and milk",
+                            "peanuts aur soy aur doodh se allergy hai"):
+                with self.subTest(request=request):
+                    self.a = self.fresh(allergens=[])
+                    result = self.say("Show meals for no more than ₹300 in 30 minutes, " + request)
+                    self.assertIn("search_restaurants", [e["name"] for e in result["trace"]])
+                    self.assertEqual(self.current()["rules"], dict(diet=None, budget=300, max_eta=30,
+                                                                  allergens=["dairy", "peanut", "soy"]))
+                    self.post("cart", {"dish_id":"D0010"}, code=409)
+                    self.assertFalse(self.current()["items"])
+
+    def test_combined_menu_filters(self):
+        params = dict(query="sweet", cuisine="Desserts", min_rating=3.5,
+                      diet="veg", max_price=600, max_eta=90, min_spice=0)
+        r = self.client.get("/api/restaurants", params=params, headers=self.fresh(city="Delhi", diet="nonveg"))
+        self.assertEqual(r.status_code, 200)
+        results = r.json()["restaurants"]
+        self.assertTrue(results)
+        for shop in results:
+            self.assertEqual(shop["cuisine"], "Desserts")
+            self.assertGreaterEqual(shop["rating"], 3.5)
+            for dish in shop["dishes"]:
+                self.assertEqual(dish["veg_type"], "veg")
+                self.assertNotIn("peanut", dish["allergens"])
+                self.assertLessEqual(dish["price"], 600)
+                self.assertLessEqual(dish["eta_minutes"], 90)
+        r = self.client.get("/api/restaurants", params=dict(params, cuisine="Chinese"), headers=self.a)
+        self.assertEqual(r.json()["restaurants"], [])
 
     def test_chat_budget_across_channels(self):
         first = self.say("order a spicy Mysore dosa under ₹300 in 30 minutes, no peanuts")

@@ -68,4 +68,4 @@ async def chat(msg: Message, request: Request, header: Annotated[str, Depends(ve
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
     trace = []
     result = await respond(request.app, header, msg, trace.append)
-    return {**result, "trace": trace}
+    return {**result, "trace": [event for event in trace if event["type"] == "tool"]}

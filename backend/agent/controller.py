@@ -49,7 +49,7 @@ async def preview(call, text):
     p = await call("preview_order")
     question = wording(text, "Should I place this order?", "Kya main ye order place kar doon?",
                        "क्या मैं यह ऑर्डर कर दूँ?")
-    return reply(f"{description(p)} · {p['restaurant']} · ₹{p['total']}\n"
+    return reply(f"{cart_summary(p)}\n"
                  f"{p['address']} · {p['eta_minutes']} min. {question}",
                  review={"confirmation_id": p["confirmation_id"]})
 
@@ -90,7 +90,11 @@ def over_budget(total, budget):
                  "Would you like a cheaper option?")
 
 
-async def choose(call, cart, plan, text, header):
+def cart_summary(cart):
+    return f"{description(cart)} · {cart['restaurant']} · ₹{cart['total']}"
+
+
+async def choose(call, cart, plan, text, header, emit):
     requested = list_request(text)
     limit = 3
     if requested:
@@ -146,10 +150,15 @@ async def choose(call, cart, plan, text, header):
                 distinct.setdefault(pair[1]["name"].split(" (")[0], pair)
             options = list(distinct.values())
         top = options[:limit]
+        lines = []
+        for i, (r, d) in enumerate(top, 1):
+            line = (f"{i}. {quantity} × {d['name']} · {r['name']} · ★ {d['rating']:g} · "
+                    f"₹{d['price'] * quantity} · {d['eta_minutes']} min")
+            lines.append(line)
+            emit({"type": "delta", "text": line + "\n"})
+        # Only the final result may enable selection, after the revision check.
         key = await run_in_threadpool(choices.remember, header, cart["revision"],
                                       [d["id"] for r, d in top], quantity)
-        lines = [f"{i}. {quantity} × {d['name']} · {r['name']} · ★ {d['rating']:g} · ₹{d['price'] * quantity} · {d['eta_minutes']} min"
-                 for i, (r, d) in enumerate(top, 1)]
         question = wording(text, "Which dish would you like to order?", "Kaunsi dish chahiye?",
                            "आप कौन सी डिश लेना चाहेंगे?")
         return reply("\n".join([*lines, question]), choice_id=key, choice_count=len(top))
@@ -163,7 +172,7 @@ async def choose(call, cart, plan, text, header):
     return await preview(call, text)
 
 
-async def turn(call, header, msg):
+async def turn(call, header, msg, emit):
     text = normalize(msg.message)
     if text in YES:
         return await order_command(call, msg, text)
@@ -235,7 +244,7 @@ async def turn(call, header, msg):
         return reply("An item in your cart conflicts with your new limits. Please remove or swap it before checkout.")
     if plan.action == "clarify":
         return reply(wording(text, QUESTION, "Aap kya khana chahenge?", "आप क्या खाना चाहेंगे?"))
-    result = await choose(call, cart, plan, text, header)
+    result = await choose(call, cart, plan, text, header, emit)
     if source:
         result["source"] = source
     return result
@@ -259,9 +268,16 @@ ERRORS = {
 
 
 async def run_turn(app, header, msg, emit):
-    async with connect(app, header, emit) as call:
+    async with connect(app, header, emit) as invoke:
+        async def call(name, **kwargs):
+            data = await invoke(name, **kwargs)
+            # Report the actual cart while the server prepares the checkout preview.
+            if name in ("add_to_cart", "repeat_order") and data["items"]:
+                emit({"type": "delta", "text": cart_summary(data)})
+            return data
+
         try:
-            return await turn(call, header, msg)
+            return await turn(call, header, msg, emit)
         except Clarify as error:
             return reply(str(error))
         except ValidationError:

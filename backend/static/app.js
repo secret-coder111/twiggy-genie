@@ -48,14 +48,17 @@ async function api(path, body, method = body ? "POST" : "GET") {
 }
 async function search() {
   const params = new URLSearchParams(new FormData(byId("filters")));
-  const {restaurants, unavailable_in, cuisine_cities} = await api("restaurants?" + params);
+  for (const [key, value] of [...params]) if (!value.trim()) params.delete(key);
   const results = byId("results");
   results.replaceChildren();
+  byId("count").textContent = "Finding dishes…";
+  const {restaurants, unavailable_in, cuisine_cities} = await api("restaurants?" + params)
+    .catch(error => { byId("count").textContent = "Search unavailable. Try again."; throw error; });
   let count = 0;
   for (const r of restaurants) for (const d of r.dishes) {
     const card = element("article", "", "dish");
     const info = element("div", "");
-    info.append(element("small", r.name + "  ·  ★ " + r.rating),
+    info.append(element("small", r.name + "  ·  ★ " + r.rating + "  ·  " + r.cuisine),
       element("h3", d.name), element("p", d.eta_minutes + " min  ·  Spice " + d.spice_level +
       "/5  ·  " + (d.allergens.length ? "Contains " + d.allergens.join(", ") : "No listed allergens")));
     card.append(info, button("+ Add  ₹" + d.price, () => edit(d.id, 1, "add")));
@@ -64,8 +67,9 @@ async function search() {
   }
   byId("count").textContent = count ? "Top matches (" + count + ")" : "No matches. Try a different filter.";
   if (unavailable_in) {
-    byId("count").textContent = "No dessert shops available in " + unavailable_in + ".";
-    results.append(element("p", "To try desserts, use Edit to choose a test city with dessert shops (" +
+    const cuisine = params.get("cuisine") || "Desserts";
+    byId("count").textContent = cuisine + " unavailable in " + unavailable_in;
+    results.append(element("p", "Use Edit to choose a test city where this cuisine is available (" +
       cuisine_cities.join(", ") + ")."));
   }
 }
@@ -76,6 +80,7 @@ async function edit(dish_id, quantity, mode = "set") {
 }
 function render(cart) {
   currentCart = cart;
+  byId("filters").elements.max_price.placeholder = "Up to ₹" + cart.budget;
   const panel = byId("cart");
   byId("review").replaceChildren();
   byId("badge").textContent = cart.items.reduce((total, d) => total + d.quantity, 0);
@@ -227,11 +232,20 @@ async function sendMessage(message, target = orderId) {
         } else if (event.type === "result") {
           thinking.remove();
           showReply(event);
+        } else if (event.type === "delta") {
+          if (thinking.classList.contains("thinking")) {
+            thinking.className = "bubble genie";
+            thinking.textContent = "";
+            thinking.setAttribute("aria-busy", "true");
+          }
+          thinking.append(event.text);
+          scrollChat();
         }
       }
     }
     if (thinking.isConnected) throw Error("Chat interrupted. Check your order before retrying.");
   } catch (error) {
+    thinking.removeAttribute("aria-busy");
     thinking.textContent = error.message;
   } finally {
     render(await api("cart"));
@@ -253,4 +267,5 @@ document.querySelectorAll(".suggestions button").forEach(btn => {
   btn.onclick = () => perform(() => sendMessage(btn.textContent));
 });
 byId("filters").onsubmit = event => { event.preventDefault(); perform(search); };
+byId("clearFilters").onclick = () => perform(async () => { byId("filters").reset(); await search(); });
 byId("reset").onclick = () => perform(() => start(null));
