@@ -84,6 +84,15 @@ def verify(client):
     assert not get("/api/cart", user)["items"]
     print("Delivery, order history, cart reset and cross-user isolation OK")
 
+    repeated = chat(user, "order as usual", order_id=oid)
+    assert [e["name"] for e in repeated["trace"]] == ["view_cart", "repeat_order", "preview_order"]
+    assert "order" not in repeated and repeated["review"] != answer["review"]
+    restored = get("/api/cart", user)
+    assert restored["total"] == 272 and restored["items"] == cart["items"]
+    chat(user, "no", review=repeated["review"])
+    assert len(get("/api/orders", user)["orders"]) == 1
+    print("Order as usual restored the delivered meal for review without a second order")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

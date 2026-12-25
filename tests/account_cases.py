@@ -85,6 +85,21 @@ class AccountCases:
     def history(self, headers=None):
         return self.client.get("/api/orders", headers=headers or self.a).json()
 
+    def test_order_as_usual_previews_the_favourite_before_consent(self):
+        self.delivered("D2114", age=500)
+        self.delivered("D2114", age=350)
+        last = self.delivered("D2101", age=190)
+        result = self.say("order as usual", order_id=last)
+        self.assertEqual([event["name"] for event in result["trace"]],
+                         ["view_cart", "repeat_order", "preview_order"])
+        self.assertNotIn("order", result)
+        self.assertIn("₹272", result["reply"])
+        self.assertEqual(self.current()["items"][0]["id"], "D2114")
+        self.assertEqual(len(self.history()["orders"]), 3)
+        self.assertNotIn("order", self.say("no", result["review"]))
+        self.assertNotIn("order", self.say("yes", result["review"]))
+        self.assertEqual(len(self.history()["orders"]), 3)
+
     def test_usual_is_personal_and_rechecks_the_current_profile(self):
         self.delivered("D2114", age=500)
         latest = self.delivered("D2114", age=350)
@@ -110,6 +125,27 @@ class AccountCases:
         self.assertFalse(self.current()["items"])
         self.client.put("/api/profile", headers=self.a, json={**low,"city":"Delhi","budget":600}).raise_for_status()
         self.assertNotIn("review", self.say("order my usual"))
+        self.assertFalse(self.current()["items"])
+
+    def test_usual_variants_need_delivered_history_and_obey_limits(self):
+        with patch("backend.agent.controller.plan_meal") as planner:
+            for text in ("Order as usual!", "Please order the usual", "Same as usual, please.", "as usual"):
+                with self.subTest(text=text):
+                    result = self.say(text)
+                    self.assertIn("delivered", result["reply"])
+                    self.assertNotIn("review", result)
+            planner.assert_not_awaited()
+        self.delivered("D2114")
+        self.say("set budget to 200")
+        self.assertNotIn("review", self.say("order as usual"))
+        self.assertFalse(self.current()["items"])
+
+    def test_usual_does_not_swallow_qualifiers_or_negation(self):
+        self.delivered("D2114")
+        for text in ("Don't order as usual", "Order as usual but under ₹200", "Order as usual without dairy"):
+            result = self.say(text)
+            self.assertNotIn("repeat_order", [event["name"] for event in result["trace"]])
+            self.assertNotIn("order", result)
         self.assertFalse(self.current()["items"])
 
     def test_repeat_all_or_nothing_new_allergy_and_price(self):

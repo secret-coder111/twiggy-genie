@@ -25,8 +25,14 @@ TRACK = {"track", "track order", "track my order", "where is my order", "order s
 CANCEL = {"cancel order", "cancel my order"}
 REVIEW = {"review", "review order", "preview", "preview order", "checkout", "place order", "place my order"}
 REMOVE = {"remove it", "remove this", "remove that", "remove item", "remove"}
-USUAL = {"my usual", "order my usual", "get my usual", "the usual", "mera usual", "मेरा रेगुलर ऑर्डर"}
+USUAL = {"my usual", "order my usual", "get my usual", "the usual", "order the usual",
+         "order as usual", "as usual", "same as usual", "mera usual", "मेरा रेगुलर ऑर्डर"}
 QUESTION = "What dish or cuisine would you like?"
+
+
+def wants_usual(text):
+    # Only strip polite wrappers. Extra instructions may change the meal or its limits.
+    return text.removeprefix("please ").removesuffix(" please").rstrip(",") in USUAL
 
 
 def description(cart):
@@ -191,10 +197,11 @@ async def turn(call, header, msg, emit):
         did, quantity = await run_in_threadpool(choices.resolve, header, msg.choice_id, cart["revision"], index)
         await call("add_to_cart", dish_id=did, quantity=quantity, expected_revision=cart["revision"])
         return await preview(call, text)
-    if text in USUAL or text == "repeat this order":
-        if text == "repeat this order" and not msg.order_id:
+    usual = wants_usual(text)
+    if usual or text == "repeat this order":
+        if not usual and not msg.order_id:
             return reply("Which delivered order would you like to repeat?")
-        await call("repeat_order", order_id=None if text in USUAL else msg.order_id,
+        await call("repeat_order", order_id=None if usual else msg.order_id,
                    expected_revision=cart["revision"])
         return await preview(call, text)
     qty = re.fullmatch(rf"(?:make (?:it|that)|set quantity to|change (?:it|quantity) to) ({NUMBER})(?: please)?", text)
@@ -283,7 +290,8 @@ async def run_turn(app, header, msg, emit):
         except ValidationError:
             return reply("Could you clarify the quantity, budget or delivery time?")
         except Rejected as error:
-            if normalize(msg.message) in USUAL | {"repeat this order"} and "CONFLICT" in str(error):
+            text = normalize(msg.message)
+            if (wants_usual(text) or text == "repeat this order") and "CONFLICT" in str(error):
                 return reply("That meal doesn't match your current preferences. I left your cart unchanged.")
             return reply(next((v for k, v in ERRORS.items() if k in str(error)),
                               "I couldn't complete this request. Please check your cart and order status."))

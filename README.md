@@ -11,7 +11,7 @@ Orders and delivery are simulated. Use fictional details. The free web service c
 1. Open the app in a private browser window. Keep the default Bengaluru vegetarian profile with peanuts excluded.
 2. Ask **Order a spicy Mysore dosa under ₹300 in 30 minutes**. Watch the tool calls and check the ₹272 preview. If offered choices, select the Mysore Masala Dosa. **My orders** should still be empty.
 3. Send **yes** to place the simulated order. Watch it progress to **DELIVERED** in about 90 seconds. The simulator runs faster than the menu ETA.
-4. Ask **order my usual**. Check that Genie requests fresh approval. Say **no** to stop.
+4. Ask **order as usual** or **order my usual**. Check that Genie restores your most frequent delivered meal and requests fresh approval. Say **no** to keep the cart without placing a second order.
 
 ### Check filters and chat
 
