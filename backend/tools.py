@@ -61,10 +61,12 @@ def add_to_cart(ctx: Context, dish_id: str, quantity: int = 1,
 
 
 @server.tool()
-def repeat_order(ctx: Context, order_id: str | None = None, expected_revision: int | None = None) -> Cart:
-    """Restore a delivered meal into an empty cart. Omit order_id for the user's usual.
+def repeat_order(ctx: Context, order_id: str | None = None, expected_revision: int | None = None,
+                 selection: Literal["usual", "latest"] = "usual") -> Cart:
+    """Restore a delivered meal into an empty cart. Supply an exact order_id or omit it
+    for the current city's usual meal (most frequent) or latest delivery (selection="latest").
     Always show a fresh preview and wait for approval. This does not place an order."""
-    return invoke(ctx, commerce.repeat_order, order_id, expected_revision, write=True)
+    return invoke(ctx, commerce.repeat_order, order_id, expected_revision, selection, write=True)
 
 
 @server.tool()

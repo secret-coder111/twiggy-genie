@@ -138,7 +138,7 @@ async function start(signedIn) {
   byId("orderList").replaceChildren();
   byId("results").replaceChildren();
   byId("conversation").replaceChildren(welcome);
-  byId("usual").hidden = true;
+  byId("usual").hidden = byId("previous").hidden = true;
   byId("message").value = "";
   byId("review").replaceChildren();
   byId("cart").replaceChildren();

@@ -76,12 +76,14 @@ async function saveProfile() {
       profile = await api("profile", next, "PUT");
       dialog.close();
       forgetPreview();
+      welcome.querySelector("#usual").hidden = welcome.querySelector("#previous").hidden = true;
       log.replaceChildren(welcome);
       byId("message").value = "";
       byId("results").replaceChildren();
       displayProfile();
       render(await api("cart"));
       showTab("ask");
+      await loadHistory();
       byId("notice").textContent = "Preferences saved.";
     } else {
       const body = {email:data.get("email").trim(), password:data.get("password")};
@@ -105,6 +107,8 @@ async function loadHistory() {
   const list = byId("orderList");
   list.replaceChildren();
   welcome.querySelector("#usual").hidden = !history.usual_id;
+  welcome.querySelector("#previous").hidden = !history.latest_delivered_id ||
+    history.latest_delivered_id === history.usual_id;
   if (!history.orders.length) {
     list.append(element("p", "No orders yet. Once you place a practice order, you can follow it here.", "empty"));
   }
@@ -117,13 +121,19 @@ async function loadHistory() {
     summary.append(element("strong", order.restaurant), element("b", "₹" + order.total));
     row.append(summary, element("p", order.items.map(d => d.quantity + " × " + d.name).join(", ")));
     const bottom = element("div", "", "row");
-    bottom.append(element("p", date + " · " + status + (history.usual_id === order.order_id ?
-      " · Your usual" : ""), "detail"));
+    const tags = [order.city, date, status];
+    if (history.usual_id === order.order_id) tags.push("Your usual");
+    if (history.latest_delivered_id === order.order_id) tags.push("Last delivery here");
+    bottom.append(element("p", tags.filter(Boolean).join(" · "), "detail"));
     if (order.status === "DELIVERED") {
-      bottom.append(button("Order again", async () => {
-        showTab("ask");
-        await sendMessage("Repeat this order", order.order_id);
-      }, "light"));
+      if (order.city === profile.city) {
+        bottom.append(button("Order again", async () => {
+          showTab("ask");
+          await sendMessage("Repeat this order", order.order_id);
+        }, "light"));
+      } else {
+        bottom.append(element("span", "Unavailable in " + profile.city, "detail"));
+      }
     } else if (order.status !== "CANCELLED") {
       bottom.append(button("Track order", async () => {
         showTab("ask");

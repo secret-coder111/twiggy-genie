@@ -142,29 +142,45 @@ def history(db, user):
     now = int(time.time())
     orders = []
     meals = {}
-    for row in recent(db, user):
-        data = json.loads(row["snapshot"])
+    rows = [(row, json.loads(row["snapshot"])) for row in recent(db, user)]
+    # Existing snapshots store the restaurant ID on every line. Each cart belongs
+    # to one restaurant. Never infer its service city from a free-text address.
+    ids = {data["items"][0]["restaurant_id"] for _, data in rows}
+    cities = {}
+    if ids:
+        placeholders = ",".join("?" for _ in ids)
+        cities = {r["id"]: r["city"] for r in db.execute(
+            f"SELECT id, city FROM restaurants WHERE id IN ({placeholders})", *ids)}
+    for row, data in rows:
+        city = cities.get(data["items"][0]["restaurant_id"])
         status = status_at(row, now)
         items = [{"name": line["name"], "quantity": line["quantity"]} for line in data["items"]]
         orders.append(dict(order_id=row["id"], placed_at=row["placed"], status=status,
-                           restaurant=data["restaurant"], total=data["total"], items=items))
-        if status == "DELIVERED":
+                           city=city, restaurant=data["restaurant"], total=data["total"], items=items))
+        if status == "DELIVERED" and city == user["profile"]["city"]:
             meals[row["id"]] = tuple(sorted((d["id"], d["quantity"]) for d in data["items"]))
     # The first occurrence wins ties, so equal counts favour the latest meal.
     counts = Counter(meals.values())
     usual = max(meals, key=lambda oid: counts[meals[oid]], default=None)
-    return {"orders": orders, "usual_id": usual}
+    return {"orders": orders, "usual_id": usual, "latest_delivered_id": next(iter(meals), None)}
 
 
-def repeat_order(db, user, order_id, expected_revision):
+def repeat_order(db, user, order_id, expected_revision, selection="usual"):
     """Copy only delivered dish IDs and quantities, atomically, at today's prices."""
     uid = user["id"]
     if expected_revision is not None and user["revision"] != expected_revision:
         raise HTTPException(409, "CART_CHANGED")
     if db.one("SELECT dish_id FROM cart_items WHERE user_id=? LIMIT 1", uid):
         raise HTTPException(409, "CART_NOT_EMPTY")
+    if order_id is not None and selection != "usual":
+        raise HTTPException(400, "Choose either a specific order or the latest delivery")
     if order_id is None:
-        order_id = history(db, user)["usual_id"]
+        past = history(db, user)
+        order_id = past["latest_delivered_id" if selection == "latest" else "usual_id"]
+        if not order_id:
+            if any(o["status"] == "DELIVERED" for o in past["orders"]):
+                raise HTTPException(409, "NO_LOCAL_DELIVERY")
+            raise HTTPException(404, "NO_DELIVERED_MEAL")
     row = db.one("SELECT snapshot,placed,cancelled FROM orders WHERE user_id=? AND id=?", uid, order_id)
     if not row or status_at(row, int(time.time())) != "DELIVERED":
         raise HTTPException(404, "NO_DELIVERED_MEAL")

@@ -26,13 +26,30 @@ CANCEL = {"cancel order", "cancel my order"}
 REVIEW = {"review", "review order", "preview", "preview order", "checkout", "place order", "place my order"}
 REMOVE = {"remove it", "remove this", "remove that", "remove item", "remove"}
 USUAL = {"my usual", "order my usual", "get my usual", "the usual", "order the usual",
-         "order as usual", "as usual", "same as usual", "mera usual", "मेरा रेगुलर ऑर्डर"}
+         "order as usual", "as usual", "same as usual", "my usual order", "order my usual meal",
+         "order my usual order", "repeat my usual order", "mera usual", "मेरा रेगुलर ऑर्डर"}
+LATEST = {"order again", "reorder", "re-order", "repeat order", "repeat my order",
+          "same as last time", "order the same again", "same order again",
+          "mera pichla order repeat karo", "pichla order repeat karo", "last order repeat karo",
+          "mera last order repeat karo", "मेरा पिछला ऑर्डर दोहराओ", "पिछला ऑर्डर दोहराओ"}
+LAST_MEAL = re.compile(r"(?:(?:repeat|re-?order|order|get|bring back) |same as )"
+                       r"(?:(?:my|the) )?(?:last|previous) (?:order|meal)(?: again)?")
 QUESTION = "What dish or cuisine would you like?"
 
 
-def wants_usual(text):
-    # Only strip polite wrappers. Extra instructions may change the meal or its limits.
-    return text.removeprefix("please ").removesuffix(" please").rstrip(",") in USUAL
+def repeat_kind(text):
+    # Match the whole request. A qualifier such as "without dairy" must never
+    # silently disappear when restoring a meal from history.
+    command = text.removeprefix("please ").removesuffix(" please").rstrip(",")
+    if command in USUAL:
+        return "usual"
+    if command == "repeat this order":
+        return "specific"
+    if command in LATEST or LAST_MEAL.fullmatch(command):
+        return "latest"
+    if re.search(r"\b(?:repeat|re-?order|(?:previous|last) (?:order|meal)|usual)\b", command):
+        return "clarify"
+    return None
 
 
 def description(cart):
@@ -212,12 +229,16 @@ async def turn(call, header, msg, emit):
         did, quantity = await run_in_threadpool(choices.resolve, header, msg.choice_id, cart["revision"], index)
         await call("add_to_cart", dish_id=did, quantity=quantity, expected_revision=cart["revision"])
         return await preview(call, text)
-    usual = wants_usual(text)
-    if usual or text == "repeat this order":
-        if not usual and not msg.order_id:
-            return reply("Which delivered order would you like to repeat?")
-        await call("repeat_order", order_id=None if usual else msg.order_id,
-                   expected_revision=cart["revision"])
+    repeat = repeat_kind(text)
+    if repeat == "clarify":
+        return reply("I left your cart unchanged. For a modified repeat, what dish and limits should I use?")
+    if repeat:
+        if repeat == "specific" and not msg.order_id:
+            return reply("Which delivered order should I repeat? Select “Order again” in My orders.")
+        # The browser also sends the last tracked ID for unrelated commands.
+        # Only an explicit selection may target that ID.
+        target = {"order_id": msg.order_id} if repeat == "specific" else {"selection": repeat}
+        await call("repeat_order", **target, expected_revision=cart["revision"])
         return await preview(call, text)
     qty = re.fullmatch(rf"(?:make (?:it|that)|set quantity to|change (?:it|quantity) to) ({NUMBER})(?: please)?", text)
     change_budget = BUDGET_CHANGE.fullmatch(text)
@@ -284,6 +305,8 @@ async def turn(call, header, msg, emit):
 
 ERRORS = {
     "CART_NOT_EMPTY": "Your cart already has items. Please empty it before repeating a meal.",
+    "NO_LOCAL_DELIVERY": "I couldn't find a recent delivered meal in your current city. "
+                         "Check My orders for the city or ask for a new meal here.",
     "NO_DELIVERED_MEAL": "I couldn't find a delivered meal to repeat. What would you like to try?",
     "RESTAURANT_CLOSED": "That restaurant is closed. Your cart is unchanged.",
     "unavailable in your city": "That restaurant doesn't serve your current city. Your cart is unchanged.",
@@ -316,7 +339,7 @@ async def run_turn(app, header, msg, emit):
             return reply("Could you clarify the quantity, budget or delivery time?")
         except Rejected as error:
             text = normalize(msg.message)
-            if (wants_usual(text) or text == "repeat this order") and "CONFLICT" in str(error):
+            if repeat_kind(text) and "CONFLICT" in str(error):
                 return reply("That meal doesn't match your current preferences. I left your cart unchanged.")
             return reply(next((v for k, v in ERRORS.items() if k in str(error)),
                               "I couldn't complete this request. Please check your cart and order status."))

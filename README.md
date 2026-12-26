@@ -13,7 +13,7 @@ Orders and delivery are simulated. Use fictional details. The free web service c
 1. Open the app in a private browser window. Keep the default Bengaluru vegetarian profile with peanuts excluded.
 2. Ask **Order a spicy Mysore dosa under ₹300 in 30 minutes**. Watch the tool calls and check the ₹272 preview. If offered choices, select the Mysore Masala Dosa. **My orders** should still be empty.
 3. Send **yes** to place the simulated order. Watch it progress to **DELIVERED** in about 90 seconds. The simulator runs faster than the menu ETA.
-4. Ask **order as usual** or **order my usual**. Check that Genie restores your most frequent delivered meal and requests fresh approval. Say **no** to keep the cart without placing a second order.
+4. Ask **order as usual** for your most frequent local meal or **repeat my previous order** for your latest local delivery. Check the fresh preview. Say **no** to keep the cart without placing a second order. Remove the items with **−** before trying another repeat.
 
 ### Check filters and chat
 
@@ -98,7 +98,11 @@ After the first message, you can also try “swap for something less spicy”, �
 
 To inspect the stream, open the browser's Network tab and filter for `events`. The authenticated `GET /api/orders/{order_id}/events` returns `text/event-stream` with a current status snapshot, then changes only. The browser retries interrupted streams after three seconds. No Gemini request is needed for tracking.
 
-The usual is the most frequent combination of dishes and quantities among delivered meals in the last 20 orders. The most recent meal wins a tie. A signed-in account retains its profile, cart and order history. Chat messages and pending approvals are not restored on refresh. Use **My profile** or **Edit** to change settings. Changing preferences clears the cart, temporary limits and pending preview. Past orders remain unchanged.
+Both repeat commands consider delivered meals in the current profile city among the last 20 orders. **Order as usual** picks the most frequent combination of dishes and quantities, breaking ties by recency. **Repeat my previous order** picks the newest delivery there. **My orders** shows each restaurant's city. Its **Order again** button selects that exact meal. All three paths check current prices, limits and preferences and request fresh approval.
+
+A signed-in account retains its profile, cart and order history. Chat messages and pending approvals are not restored on refresh. Use **My profile** or **Edit** to change settings. Changing preferences clears the cart, temporary limits and pending preview. Past orders remain unchanged.
+
+To reproduce the multi-city regression on a running service, run `python smoke_reorders.py https://twiggy-genie-i4q7.onrender.com`. It creates a fresh guest, places three simulated orders across Bengaluru and Hyderabad, waits for delivery and declines both repeats. It also verifies that an explicit Bengaluru order cannot be repeated from Hyderabad.
 
 ### Optional Gemini setup
 
@@ -120,7 +124,7 @@ Use the bearer token from the MCP example below. POST `/api/chat` with `{"messag
 
 Send `Accept: application/x-ndjson` for incremental tool events and a final result. Tool events omit arguments, credentials and approval IDs. The browser keeps the latest review and order ID in memory.
 
-Search replies include `choice_id` and `choice_count`. Send the returned `choice_id` with a message like “option 2” in the same session. Use `GET /api/orders` to get the latest 20 summaries and `usual_id`. Send “repeat this order” with a delivered `order_id` to review that meal again.
+Search replies include `choice_id` and `choice_count`. Send the returned `choice_id` with a message like “option 2” in the same session. Use `GET /api/orders` to get the latest 20 summaries, `usual_id` and `latest_delivered_id`. Send “repeat this order” with a delivered `order_id` to review that meal again.
 
 ## Try a safe order
 
@@ -151,7 +155,7 @@ Run `npx @modelcontextprotocol/inspector`. Choose Streamable HTTP, URL `https://
 | place_order | {"confirmation_id":"<latest preview id>"} |
 | track_order | {"order_id":"<placed order id>"} |
 | cancel_order | {"order_id":"<placed order id>"} |
-| repeat_order (optional) | {} for the usual or {"order_id":"<delivered order id>"} |
+| repeat_order (optional) | {} for the local favourite, {"selection":"latest"} for the last local delivery or {"order_id":"<delivered order id>"} for an exact meal |
 
 Use mode set or remove in add_to_cart for edits. Show the preview and collect consent before calling place_order. For totals above ₹2,000 ask again when a challenge is returned and pass extra_confirmation_id alongside confirmation_id. The SDK wraps the placement union in structuredContent.result.
 

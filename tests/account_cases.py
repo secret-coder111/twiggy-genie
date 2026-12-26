@@ -85,6 +85,82 @@ class AccountCases:
     def history(self, headers=None):
         return self.client.get("/api/orders", headers=headers or self.a).json()
 
+    def change_city(self, city, **changes):
+        profile = dict(city=city, diet="veg", budget=600, allergens=[])
+        self.client.put("/api/profile", headers=self.a, json={**profile, **changes}).raise_for_status()
+
+    def test_usual_after_moving_to_hyderabad(self):
+        self.delivered("D2114", age=500)
+        old = self.delivered("D2114", age=400)
+        self.change_city("Hyderabad")
+        local = self.delivered("D0079")
+        # The browser may still hold the ID of a previously tracked order.
+        result = self.say("order as usual", order_id=old)
+        self.assertIn("review", result, result)
+        self.assertEqual(self.current()["total"], 286)
+        self.assertEqual(self.current()["items"][0]["id"], "D0079")
+        h = self.history()
+        self.assertEqual(h["usual_id"], local)
+        self.assertEqual(h["latest_delivered_id"], local)
+        self.assertEqual([o["city"] for o in h["orders"]], ["Hyderabad", "Bengaluru", "Bengaluru"])
+        self.assertEqual(len(h["orders"]), 3)
+        self.change_city("Bengaluru")
+        self.assertEqual(self.history()["usual_id"], old)
+        self.assertNotIn("order", self.say("yes", result["review"]))
+
+    def test_previous_is_latest_delivery_not_favourite_or_tracked_order(self):
+        self.delivered("D2114", age=500)
+        old = self.delivered("D2114", age=400)
+        last = self.delivered("D2101", age=200)
+        pending = self.post("orders", self.prepare())["order_id"]
+        self.say("cancel order", order_id=pending)
+        self.post("orders", self.prepare())
+        with patch("backend.agent.controller.plan_meal") as planner:
+            result = self.say("repeat my previous order", order_id=old)
+            planner.assert_not_awaited()
+        self.assertIn("review", result)
+        self.assertEqual(self.history()["latest_delivered_id"], last)
+        self.assertEqual(self.current()["items"][0]["id"], "D2101")
+        self.assertEqual(len(self.history()["orders"]), 5)
+        self.assertNotIn("review", self.say("repeat my last order", result["review"]))
+        self.assertEqual(self.current()["items"][0]["quantity"], 1)
+        self.assertNotIn("order", self.say("yes", result["review"]))
+
+    def test_repeat_never_crosses_city_or_changes_a_specific_request(self):
+        old = self.delivered("D2114", age=400)
+        self.change_city("Hyderabad")
+        self.assertIsNone(self.history()["usual_id"])
+        for command in ("order as usual", "repeat my previous order"):
+            result = self.say(command, order_id=old)
+            self.assertIn("current city", result["reply"])
+            self.assertNotIn("review", result)
+        self.delivered("D0079")
+        self.assertNotIn("review", self.say("repeat this order", order_id=old))
+        self.assertFalse(self.current()["items"])
+        self.change_city("Hyderabad", allergens=["dairy"])
+        self.assertNotIn("review", self.say("reorder my last order"))
+        self.assertFalse(self.current()["items"])
+        self.change_city("Hyderabad", budget=285)
+        self.assertNotIn("review", self.say("repeat my previous order"))
+        self.assertFalse(self.current()["items"])
+
+    def test_previous_variants_and_qualified_repeats(self):
+        with patch("backend.agent.controller.plan_meal") as planner:
+            for text in ("Please repeat my previous order!", "Re-order my last meal, please.",
+                         "same as last time", "mera pichla order repeat karo", "मेरा पिछला ऑर्डर दोहराओ"):
+                with self.subTest(text=text):
+                    response = self.say(text)
+                    self.assertIn("delivered", response["reply"])
+                    self.assertNotIn("review", response)
+            self.delivered("D2114")
+            for text in ("don't repeat my previous order", "repeat my previous order without dairy",
+                         "repeat my last order but make it two", "repeat my last order under 150"):
+                with self.subTest(text=text):
+                    result = self.say(text)
+                    self.assertNotIn("repeat_order", [event["name"] for event in result["trace"]])
+                    self.assertFalse(self.current()["items"])
+            planner.assert_not_awaited()
+
     def test_order_as_usual_previews_the_favourite_before_consent(self):
         self.delivered("D2114", age=500)
         self.delivered("D2114", age=350)
