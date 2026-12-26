@@ -5,6 +5,8 @@ import time
 
 import httpx
 
+from deployment_health import wait_for_service
+
 
 def guest(client, city):
     profile = dict(city=city, diet="nonveg", allergens=[], budget=600)
@@ -39,6 +41,27 @@ def verify(client):
     assert chat(delhi, sweets).get("choice_count") == 3
     assert not get("/api/cart", delhi)["items"]
     print("Mumbai dessert availability and Delhi suggestions OK")
+
+    practice = guest(client, "Bengaluru")
+    ideas = chat(practice, "Abhi kya khaun?")
+    assert ideas.get("source") == "mealtime" and "IST" in ideas["reply"]
+    assert 1 <= ideas["choice_count"] <= 3 and "review" not in ideas
+    assert not get("/api/cart", practice)["items"]
+    print("Hinglish time-based suggestions OK", ideas["reply"].splitlines()[0])
+
+    client.post("/api/cart", headers=practice, json={"dish_id":"D1815"}).raise_for_status()
+    two = chat(practice, "make it two")
+    original = get("/api/cart", practice)
+    assert original["total"] == 544 and "review" in two
+    wrong = chat(practice, "swap the dosa for something less spicy", review=two["review"])
+    assert "review" not in wrong and get("/api/cart", practice) == original
+    swapped = chat(practice, "swap the paneer for something less spicy")
+    cart = get("/api/cart", practice)
+    assert "review" in swapped and len(cart["items"]) == 1
+    assert cart["items"][0]["quantity"] == 2 and cart["items"][0]["spice_level"] < 4
+    assert cart["total"] <= 600 and not get("/api/orders", practice)["orders"]
+    chat(practice, "no", review=swapped["review"])
+    print("Quantity, named swap, clarification and consent OK")
 
     user = guest(client, "Bengaluru")
     with client.stream("POST", "/api/chat", headers={**user, "Accept": "application/x-ndjson"},
@@ -99,5 +122,7 @@ if __name__ == "__main__":
     parser.add_argument("url", help="Base URL of your running Twiggy service")
     if not __debug__:
         parser.error("Run without -O so verification checks are enabled")
-    with httpx.Client(base_url=parser.parse_args().url.rstrip("/"), timeout=120, trust_env=False) as client:
+    base = parser.parse_args().url.rstrip("/")
+    wait_for_service(base)
+    with httpx.Client(base_url=base, timeout=120, trust_env=False) as client:
         verify(client)

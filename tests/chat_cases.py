@@ -9,6 +9,85 @@ from backend.db import transaction
 
 
 class ChatCases:
+    def test_spice_and_quantity_survive_incomplete_plans(self):
+        from backend.agent.planner import Plan, reconcile_plan
+        with patch.dict(os.environ, GEMINI_API_KEY="mock"), patch(
+                "backend.agent.planner.gemini_plan", return_value=Plan(action="order", query="something spicy")):
+            result = self.say("Order something spicy within 30 minutes under ₹300, no peanuts")
+            self.assertIn("review", result)
+            cart = self.current()
+            self.assertGreaterEqual(cart["items"][0]["spice_level"], 4)
+            self.assertLess(cart["total"], 300)
+            self.assertLessEqual(cart["eta_minutes"], 30)
+        plan = reconcile_plan("order two mysore dosa in 30 minutes under 600", Plan(action="order"))
+        self.assertEqual(plan.quantity, 2)
+        plan = reconcile_plan("order a dosa, not spicy", Plan(action="order", max_spice=2))
+        self.assertEqual(plan.min_spice, 0)
+
+    def test_mealtime_windows_and_ranking(self):
+        from backend.agent.mealtime import period_at, priority
+        periods = ["Late night"] * 5 + ["Breakfast"] * 6 + ["Lunch"] * 5
+        periods += ["Evening snack"] * 3 + ["Dinner"] * 4 + ["Late night"]
+        self.assertEqual([period_at(hour) for hour in range(24)], periods)
+        dishes = [{"name": name, "eta_minutes": eta} for name, eta in
+                  [("Idli Sambar", 30), ("Veg Thali", 40), ("Pani Puri", 25),
+                   ("Kadai Paneer", 23), ("Lemon Rice", 12)]]
+        for period, expected in [("Breakfast", 0), ("Lunch", 1), ("Evening snack", 2), ("Late night", 4)]:
+            self.assertEqual(min(dishes, key=lambda dish: priority(period, dish)), dishes[expected])
+        self.assertLess(priority("Dinner", dishes[3]), priority("Dinner", dishes[0]))
+
+    def test_suggestions_for_now_are_read_only_and_use_the_same_cart(self):
+        self.a = self.fresh(diet="jain", allergens=["peanut", "gluten"], budget=450)
+        with patch("backend.agent.controller.plan_meal") as planner, patch(
+                "backend.agent.mealtime.current_period", return_value="Breakfast"):
+            for message in ["Abhi kya khaun?", "अभी क्या खाऊँ?", "What should I eat now?"]:
+                result = self.say(message)
+                self.assertEqual(result["source"], "mealtime")
+                self.assertIn("Breakfast", result["reply"])
+                self.assertTrue(1 <= result["choice_count"] <= 3)
+                self.assertNotIn("review", result)
+                self.assertFalse(self.current()["items"])
+            planner.assert_not_awaited()
+        picked = self.post("chat", {"message":"option 1", "choice_id":result["choice_id"]})
+        self.assertIn("review", picked)
+        cart = self.current()
+        self.assertTrue(cart["items"][0]["jain_friendly"])
+        self.assertFalse({"gluten", "peanut"}.intersection(cart["items"][0]["allergens"]))
+        self.assertLessEqual(cart["total"], 450)
+        self.assertFalse(self.history()["orders"])
+
+    def test_mealtime_respects_remaining_budget_and_restaurant(self):
+        self.post("cart", {"dish_id":"D1815"})
+        result = self.say("suggest a meal for now")
+        self.assertTrue(result.get("choice_id"))
+        picked = self.post("chat", {"message":"1", "choice_id":result["choice_id"]})
+        self.assertIn("review", picked)
+        self.assertLessEqual(self.current()["total"], 600)
+        self.assertEqual({d["restaurant_id"] for d in self.current()["items"]}, {"R073"})
+
+    def test_named_swap_requires_a_unique_source(self):
+        self.a = self.fresh(budget=1500)
+        self.post("cart", {"dish_id":"D1815"})
+        before = self.current()
+        result = self.say("swap the dosa for something less spicy")
+        self.assertNotIn("review", result)
+        self.assertEqual(self.current(), before)
+        self.post("cart", {"dish_id":"D1804"})
+        before = self.current()
+        ambiguous = self.say("swap the paneer for something less spicy")
+        self.assertEqual(ambiguous["reply"].count("?"), 1)
+        self.assertEqual(self.current(), before)
+        self.assertNotIn("review", ambiguous)
+        with patch("backend.agent.controller.plan_meal") as planner:
+            updated = self.say("swap the kadai paneer for something less spicy")
+            planner.assert_not_awaited()
+        self.assertIn("review", updated)
+        remaining = self.current()["items"]
+        self.assertIn("D1804", [d["id"] for d in remaining])
+        self.assertNotIn("D1815", [d["id"] for d in remaining])
+        self.assertTrue(all(d["spice_level"] < 4 for d in remaining))
+        self.assertFalse(self.history()["orders"])
+
     def test_mumbai_sweets_explain_real_city_coverage(self):
         self.a = self.fresh(city="Mumbai", diet="nonveg", allergens=[])
         requests = [

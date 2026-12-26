@@ -349,6 +349,14 @@ def reconcile_plan(text, plan):
     terms = meal_terms(text)
     if re.fullmatch(r"(?:(?:i want|give me|order|get me) )?(?:something|anything)(?: (?:good|nice|tasty|delicious))?(?: please)?", terms):
         return Plan(action="clarify")
+    # A taste preference can appear in the model's dish field, even though
+    # "something spicy" is a filter and no catalogue dish has that name.
+    if re.fullmatch(r"(?:something |some )?(?:(?:veg|vegetarian|jain) )?(?:spicy|hot|teekha|tikha)"
+                    r"(?: (?:dish|dishes|food|meal))?", plan.query.casefold()):
+        plan.query = ""
+    if re.search(r"\b(?:spicy|teekha|tikha)\b", terms) and not re.search(
+            r"\b(?:not|less|mild|medium|slightly|little|too|avoid|kam|nahi|without|except|instead)\b", terms):
+        plan.min_spice = max(plan.min_spice, 4)
     if re.fullmatch(r"(?:a |some )?(?:veg(?:etarian)? |jain |light |spicy |healthy )*(?:breakfast|lunch|dinner|food|meals?|desserts?)",
                     plan.query.lower()):
         plan.query = ""
@@ -357,6 +365,11 @@ def reconcile_plan(text, plan):
         plan.cuisine = "Desserts"
     if re.search(r"\bdesserts?\b", terms) and not plan.cuisine:
         plan.cuisine = "Desserts"
+    # A number directly before a known dish is a serving count, even if the
+    # request has other numbers for a budget or delivery time.
+    count = re.match(rf"(?:please )?(?:order|get me|add) ({NUMBER}) ([a-z]+)\b", terms)
+    if count and count[2] in food_words() and not re.search(r"\b(?:and|or|instead|replace|swap)\b", terms):
+        plan.quantity = amount(count[1])
     # Only add explicit catalogue words for simple positive requests. Don't turn
     # negations, multi-item orders or swaps into a different dish.
     if re.search(r"\b(?:no|not|without|except|avoid|allergic|and|or|instead|replace|swap)\b", terms):

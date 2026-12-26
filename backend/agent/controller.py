@@ -5,7 +5,7 @@ from pydantic import Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from ..models import Approval, Input
-from . import choices
+from . import choices, mealtime
 from .mcp_client import Rejected, connect
 from .planner import (NUMBER, Clarify, Plan, TemporarilyUnavailable, amount, constraints,
                       dessert_browse, generic_list, list_request, normalize, outage_search, plan_meal)
@@ -83,6 +83,14 @@ def one_line(cart, text):
     items = cart["items"]
     if not items:
         raise Clarify("Your cart is empty. Which dish should I use?")
+    # Match only the source of a named swap, never words in the replacement.
+    source = re.match(r"^(?:please )?(?:swap|replace) (.+?) (?:for|with) ", text)
+    if source and source[1] not in {"it", "this", "that", "this dish", "that dish"}:
+        words = set(re.findall(r"\w+", source[1])) - {"the", "my", "a"}
+        matches = [d for d in items if words and words <= set(re.findall(r"\w+", d["name"].casefold()))]
+        if len(matches) != 1:
+            raise Clarify("Which dish in your cart should I swap? Please use its full name.")
+        return matches[0]
     if len(items) == 1:
         return items[0]
     matches = [d for d in items if any(w in text.split() for w in d["name"].lower().split() if len(w) > 3)]
@@ -100,7 +108,7 @@ def cart_summary(cart):
     return f"{description(cart)} · {cart['restaurant']} · ₹{cart['total']}"
 
 
-async def choose(call, cart, plan, text, header, emit):
+async def choose(call, cart, plan, text, header, emit, period=None):
     requested = list_request(text)
     limit = 3
     if requested:
@@ -111,13 +119,13 @@ async def choose(call, cart, plan, text, header, emit):
     available = cart["budget"] - cart["total"]
     if previous:
         available += previous["price"] * previous["quantity"]
-    if plan.action == "search":
+    if plan.action == "search" and not period:
         available = cart["budget"]
     if available < quantity:
         return reply("There's too little budget left. Would you like to remove an item?")
     max_spice = plan.max_spice
     if previous and ("less spicy" in text or "less hot" in text or "milder" in text):
-        max_spice = previous["spice_level"] - 1
+        max_spice = min(max_spice, previous["spice_level"] - 1)
         plan.min_spice = 0
         if max_spice < 0:
             return reply("That dish is already at the lowest spice level. Would you like a different dish?")
@@ -128,7 +136,8 @@ async def choose(call, cart, plan, text, header, emit):
     remaining = [d for d in cart["items"] if d != previous]
     options = [(r, d) for r in result["restaurants"] for d in r["dishes"]
                if (not previous or d["id"] != previous["id"])
-               and (not remaining or plan.action == "search" or r["id"] == remaining[0]["restaurant_id"])]
+               and (not remaining or (plan.action == "search" and not period)
+                    or r["id"] == remaining[0]["restaurant_id"])]
     if not options:
         if plan.cuisine.casefold() == "desserts" and result.get("unavailable_in"):
             city = result["unavailable_in"]
@@ -149,14 +158,20 @@ async def choose(call, cart, plan, text, header, emit):
             "आपकी शर्तों के हिसाब से कोई डिश नहीं मिली। कुछ और ढूँढूँ?"))
     options.sort(key=lambda pair: (-pair[1]["rating"], pair[1]["eta_minutes"], pair[1]["price"]))
     if plan.action == "search":
-        if plan.cuisine.casefold() == "desserts":
-            # Don't fill a shortlist with different sizes of the same sweet.
+        if period:
+            options.sort(key=lambda pair: mealtime.priority(period, pair[1]))
+        if period or plan.cuisine.casefold() == "desserts":
+            # Don't fill a shortlist with different sizes of the same dish.
             distinct = {}
             for pair in options:
                 distinct.setdefault(pair[1]["name"].split(" (")[0], pair)
             options = list(distinct.values())
         top = options[:limit]
         lines = []
+        if period:
+            label = "shortest ETA first" if period == "Late night" else "menu picks"
+            lines.append(f"{period} · IST · {label}")
+            emit({"type": "delta", "text": lines[0] + "\n"})
         for i, (r, d) in enumerate(top, 1):
             line = (f"{i}. {quantity} × {d['name']} · {r['name']} · ★ {d['rating']:g} · "
                     f"₹{d['price'] * quantity} · {d['eta_minutes']} min")
@@ -230,7 +245,17 @@ async def turn(call, header, msg, emit):
     if change_budget:
         return reply(f"Your limit for this order is ₹{cart['budget']}. What would you like to change?")
     source = None
-    if dessert_browse(text):
+    period = None
+    if text in mealtime.REQUESTS:
+        period = mealtime.current_period()
+        plan = Plan(action="search")
+        source = "mealtime"
+    elif re.fullmatch(r"(?:please )?(?:swap|replace) (?:(?:[\w-]+ ){1,6})?(?:for|with) "
+                      r"(?:something )?(?:less spicy|less hot|milder)(?: please)?", text):
+        # The named item is the source, not a filter on the replacement.
+        plan = Plan(action="swap")
+        source = "catalogue"
+    elif dessert_browse(text):
         plan = Plan(action="search", cuisine="Desserts")
         source = "catalogue"
     elif generic_list(text):
@@ -251,7 +276,7 @@ async def turn(call, header, msg, emit):
         return reply("An item in your cart conflicts with your new limits. Please remove or swap it before checkout.")
     if plan.action == "clarify":
         return reply(wording(text, QUESTION, "Aap kya khana chahenge?", "आप क्या खाना चाहेंगे?"))
-    result = await choose(call, cart, plan, text, header, emit)
+    result = await choose(call, cart, plan, text, header, emit, period)
     if source:
         result["source"] = source
     return result

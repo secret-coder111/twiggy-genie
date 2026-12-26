@@ -4,6 +4,8 @@ A conversational food ordering prototype for India AI Open Round 2. Ask Genie fo
 
 **[Open Twiggy Genie](https://twiggy-genie-i4q7.onrender.com)** · [Health](https://twiggy-genie-i4q7.onrender.com/health) · [API docs](https://twiggy-genie-i4q7.onrender.com/docs) · [M6 results](#m6-evaluation)
 
+[Competition checklist and walkthrough](COMPETITION.md) · [Architecture](ARCHITECTURE.md)
+
 Orders and delivery are simulated. Use fictional details. The free web service can take about a minute to wake up. The public Streamable HTTP endpoint is `https://twiggy-genie-i4q7.onrender.com/mcp`. [Get a fresh bearer token](#mcp-client-test) for each test user.
 
 ### Two-minute demo
@@ -15,6 +17,8 @@ Orders and delivery are simulated. Use fictional details. The free web service c
 
 ### Check filters and chat
 
+- Select **What should I eat now?**, or type **Abhi kya khaun?** or **अभी क्या खाऊँ?**. Genie uses India time to rank eligible dishes for breakfast, lunch, an evening snack or dinner. Late at night it prioritizes short delivery times. Pick an option to see a preview.
+- With only Kadai Paneer in the cart, try **swap the dosa for something less spicy**. Genie should ask which dish you meant and leave the paneer alone. Try **swap the paneer for something less spicy** to review a milder replacement.
 - In **Browse menu**, choose **Desserts**, set a minimum restaurant rating, then select **Search**. The cards show the cuisine, restaurant rating, ETA and listed allergens. **Reset filters** clears the search fields. The saved profile and active order limits still apply.
 - In **Ask Genie**, try **Show three dishes**. Each option streams from the catalogue. Selection buttons appear after the server saves the list. For cart changes, Genie streams the updated items and subtotal while preparing the preview. Approval buttons appear only after the final review arrives.
 - Try **Show meals for no more than ₹300 in 30 minutes, no peanuts, soy, or dairy**. Check the order limits in the cart panel. Ingredients are checked against the supplied labels only.
@@ -31,11 +35,12 @@ Orders and delivery are simulated. Use fictional details. The free web service c
 
 [Set up the Render Blueprint](https://render.com/deploy?repo=https://github.com/secret-coder111/twiggy-genie) from this repository. Review the two free-plan resources in [render.yaml](render.yaml) and enter the Gemini key only in Render's secret field. The blueprint connects a single Python worker to a separate Postgres database with external database access disabled. No existing SQLite users or orders are uploaded. Render provides the service hostname. [Free Render services](https://render.com/docs/free) can spin down and free Postgres expires after 30 days. Check your workspace's available free resources before creating the service.
 
-To verify a deployment after installing the dependencies, use the commands below. The first test places and cancels a simulated order via the MCP Python SDK. The second checks dessert coverage, uses Gemini quota for a meal request, verifies consent and waits for a simulated delivery. Both create fresh evaluation users and leave their test orders in the database.
+The three scripts below wait for [health](https://twiggy-genie-i4q7.onrender.com/health) before creating fresh evaluation users. Only this read-only check retries during startup. The first script places and cancels a simulated order via the MCP Python SDK. The second checks 15 profile cases without checkout. The third checks dessert coverage, time-based suggestions, named swaps, consent, delivery and repeat ordering. It uses Gemini quota for a meal request. Test orders stay in the database.
 
 ```powershell
 $base = "https://twiggy-genie-i4q7.onrender.com"
 .\.venv\Scripts\python.exe -X utf8 smoke_mcp.py $base
+.\.venv\Scripts\python.exe -X utf8 -u check_profiles.py $base
 .\.venv\Scripts\python.exe -X utf8 -u smoke_deployment.py $base
 ```
 
@@ -213,5 +218,11 @@ This runs the same profiles in isolation with real API calls. It can consume pai
 In the first run, one preview had the wrong quantity. The evaluator withheld consent. Other failures included a vague request that produced suggestions, a missing ingredient in a dish search, and a meal type treated as a dish name. Genie now reconciles the model plan with explicit servings and dish words, removes generic meal labels from dish queries and asks for clarification on vague requests. Both extra checks passed in both runs.
 
 The second run used `gemini-3.5-flash-lite` for 35 cases. Five empty-cart quantity edits were resolved in code. No catalogue outage fallback was used. The 35 successful calls returned 27,305 prompt tokens and 1,113 output tokens. The estimate uses [Google's standard pricing](https://aistudio.google.com/docs/pricing) of $0.30 per million input tokens and $2.50 per million output tokens. The two extra probes add an estimated $0.0006333. The actual invoice is unknown, so `model_cost_usd` stays null. These are observed runs on the supplied examples with the local FastAPI test transport and live provider. Model responses vary. Hidden tests and public network latency are outside this score.
+
+### Competition recheck · 26 December 2026
+
+A fresh run with live Gemini before the latest spice and serving fixes passed **33/40**. Six requests were blocked as above. One spicy meal request under ₹300 within 30 minutes failed to produce a supported match. It passed in isolation, but the failure stays in the score. The run recorded zero constraint violations, 4.15 mean tool calls, 1,768.92 ms mean latency and an estimated $0.011267 for the 40 cases. Both extra probes passed and added an estimated $0.0006414.
+
+The latest local run passed **34/40** with the same six blocked cases, zero observed violations, 4.075 mean calls, 359.29 ms mean latency and no model cost. Both extra probes passed. These rechecks are separate from the archived reports above. The local run uses the deterministic planner. Regression tests also simulate incomplete Gemini output for spicy food and requests with several numbers.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for design trade-offs, deployment checks and limits.

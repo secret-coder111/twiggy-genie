@@ -6,6 +6,8 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from deployment_health import wait_for_service
+
 TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
          "preview_order", "place_order", "track_order", "cancel_order"}
 
@@ -81,4 +83,6 @@ async def run(url, transport=None):
 if __name__ == "__main__":
     if not __debug__:
         sys.exit("Run without -O so verification checks are enabled")
-    asyncio.run(run(sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:8765"))
+    base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:8765"
+    wait_for_service(base)
+    asyncio.run(run(base))

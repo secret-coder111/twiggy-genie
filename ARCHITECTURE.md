@@ -42,6 +42,12 @@ Generic ranked lists bypass the model and return `source=catalogue`. Only the Ge
 
 The controller asks one question on ambiguous input and uses the current cart for follow-ups. The browser receives NDJSON tool events and text deltas based on verified catalogue matches and completed cart edits. A recommendation can appear while the list is being saved. A cart summary can appear before the preview tool finishes. Only the final result enables selection or approval. It replaces provisional text if a revision check fails. JSON clients still receive a complete reply and a tool-only trace. The model never receives the tool trace or the saved address.
 
+### Meal suggestions and swaps
+
+The [meal-time ranker](backend/agent/mealtime.py) uses the server clock in IST for explicit requests such as “What should I eat now?”. The client cannot override the time. Breakfast begins at 5 am, lunch at 11 am, snacks at 4 pm, dinner at 7 pm and late night at 11 pm. Eligible matches come from the authenticated MCP search, up to three per restaurant. With a cart, Genie considers only the current restaurant and remaining budget. It prefers dishes with familiar meal-specific keywords, breaking ties by rating, ETA and price. At night it sorts the candidates by ETA. These are heuristics. Restaurants use the dataset's open flag at all times.
+
+The shortlist collapses size variants and needs a separate selection. A named swap must match one source item. The replacement has to fit the full quantity and a request for less spice lowers the maximum below the old level. No change is committed if a constraint fails during the edit.
+
 ### Two kinds of memory
 
 - A session has one current recommendation list. The database stores up to three dish IDs, a quantity, a list ID, the cart revision and a five-minute expiry. “The second one” resolves to the second stored ID only for the same session, list and revision. The MCP cart edit checks the revision again. Sign-out deletes the list. No conversation transcripts are stored.

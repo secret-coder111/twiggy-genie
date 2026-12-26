@@ -167,3 +167,7 @@ class TestCommerce(AccountCases, ChatCases, TrackingCases, unittest.TestCase):
     def test_mcp_client(self):
         # Share the same running application lifespan and event loop as TestClient.
         self.client.portal.call(run, "http://localhost:8765", httpx.ASGITransport(app=app))
+
+    def test_mcp_profile_cases(self):
+        from check_profiles import run as check_profiles
+        self.client.portal.call(check_profiles, "http://localhost:8765", httpx.ASGITransport(app=app))
