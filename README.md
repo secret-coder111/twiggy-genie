@@ -161,6 +161,8 @@ Use mode set or remove in add_to_cart for edits. Show the preview and collect co
 
 ## Verification
 
+[Twiggy checks](https://github.com/secret-coder111/twiggy-genie/actions/workflows/checks.yml) runs on pushes and pull requests to main. It checks browser script syntax, imports the original dataset, runs the tests and evaluates all 40 examples plus two extra probes. The local baseline requires at least 34 passes, zero failures and zero constraint violations. The job uses SQLite and the local planner, with no Gemini key or live orders. Use the separate deployment checks above for Render and Gemini.
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe smoke_mcp.py http://127.0.0.1:8765
